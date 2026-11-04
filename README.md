@@ -28,8 +28,9 @@ periods/{YYYY-MM}                 - 담당자, 검토자, 검토요청/완료일
 periods/{YYYY-MM}/items/{itemId}  - category(자금/재무/인사), item, content, status(O/△/X), assignee, note
 ```
 
-관리 화면에서 로그인 후 "이번 달 체크리스트 생성" 버튼을 누르면 `src/data/checklistTemplate.js`에 있는
-기본 36개 항목이 그 달의 `items` 서브컬렉션으로 자동 복사됩니다.
+관리 화면에서 로그인 후 "체크리스트 생성" 버튼을 누르면 **직전 월의 항목 구성**(추가·수정·삭제 반영, 상태·담당자는 초기화)이 복사됩니다.
+직전 월이 없을 때만 `src/data/checklistTemplate.js`에 있는
+기본 36개 항목을 사용합니다. 이미 만든 달은 "전월 항목 가져오기" 버튼으로 전월에만 있는 항목을 추가할 수 있습니다.
 
 ## 4. 폰 홈 화면에 추가 (PWA)
 

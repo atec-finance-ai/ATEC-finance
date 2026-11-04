@@ -15,6 +15,7 @@ import {
   updatePeriodMeta,
   addCustomItem,
   deleteItem,
+  importMissingFromPrevious,
 } from '../data/firestoreHelpers'
 import { CATEGORIES } from '../data/checklistTemplate'
 
@@ -55,6 +56,14 @@ export default function Admin() {
     if (!newItem.item.trim()) return
     await addCustomItem(periodId, newItem)
     setNewItem({ category: CATEGORIES[0], item: '', content: '' })
+  }
+
+  async function handleImportPrevious() {
+    if (!window.confirm('직전 월에만 있고 이번 달에는 없는 항목을 가져올까요?')) return
+    const { prevId, added } = await importMissingFromPrevious(periodId)
+    if (!prevId) window.alert('이전 월 체크리스트가 없습니다.')
+    else if (added === 0) window.alert(`${formatPeriodLabel(prevId)}에서 가져올 새 항목이 없습니다.`)
+    else window.alert(`${formatPeriodLabel(prevId)}에서 ${added}개 항목을 가져왔습니다.`)
   }
 
   async function handleDeleteItem(item) {
@@ -144,6 +153,9 @@ export default function Admin() {
             />
             <button className="btn-secondary" type="submit">
               항목 추가
+            </button>
+            <button className="btn-secondary" type="button" onClick={handleImportPrevious}>
+              전월 항목 가져오기
             </button>
           </form>
 

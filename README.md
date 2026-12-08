@@ -15,9 +15,9 @@ npm run dev
 
 1. **Authentication** 탭 → Sign-in method 에서 **이메일/비밀번호** 제공업체 활성화
 2. **Authentication > Users** 에서 관리자(선생님) 계정 수동 생성
-   - 이메일: `이름@atec.local` (예: 정근텍 팀장 → `정근텍@atec.local`)
+   - 이메일: `이름@atec.local` (예: 정근택 팀장 → `정근택@atec.local`)
    - 비밀번호: 6자리 PIN (Firebase 최소 6자 요건과 정확히 일치)
-   - 관리 화면 로그인 시 "이름"칸에는 `정근텍`만 입력하면 됩니다.
+   - 관리 화면 로그인 시 "이름"칸에는 `정근택`만 입력하면 됩니다.
 3. **Firestore Database** 생성 (프로덕션 모드)
 4. **Firestore > 규칙** 탭에 이 프로젝트의 `firestore.rules` 내용을 그대로 붙여넣고 게시
 

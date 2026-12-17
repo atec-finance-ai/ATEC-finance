@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>고정자산 등록 보고서 생성기</title>
+<meta name="claude:search" content="고정자산 검수 및 등록 보고서를 만드는 사내 도구. 사번과 비밀번호로 로그인하며 사용자와 관리자 권한이 나뉜다. 자산유형을 고르면 관리자가 정한 감가상각계정과 상각 년수가 고정으로 들어가고, 작성 중인 보고서는 본인만 보는 임시저장, 등록하면 회사 기록에 남는다. 등록 내역 탭에서 월별 또는 누적으로 조회하고 엑셀로 내려받는다. 관리자는 월 마감을 관리하고, 분개장을 불러와 유형자산을 자동으로 채울 수 있다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an accounting form, calm and exact
+   IDEA the company's own 고정자산 검수 및 등록 보고서 sheet, filling itself in as you type, closed month by month
+   PICTURE the live report sheet (slate title band, light gray headers) drawn large under the inputs
+   COLOUR after the company homepage: white ground, dark slate #2A353B bands, light gray #F3F3F3 sections, ATEC crimson #D60051 for actions and accents, gray #5A6771 text
+   TYPE Noto Sans KR 900 for titles, Noto Sans KR 400/500 for text
+   LAYOUT title + totals + download across the top; inputs in two panels; the sheet full width below. Phone: stack */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#222,#e9ecef);--mute:light-dark(#5a6771,#9aa3ad);--line:light-dark(#d5d9de,#343a41);--panel:light-dark(#f3f3f3,#1a1d21);--hd:light-dark(#eef0f2,#252c31);--gray:light-dark(#2a353b,#33414a);--blue:light-dark(#d60051,#ff5a8c);--pink:light-dark(#f3f3f3,#1a1e21);--red:light-dark(#c62828,#ff8a80);--field:light-dark(#fff,#0f1113)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{padding-bottom:12px}
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(28px,4vw,40px);font-weight:500;line-height:1.1;letter-spacing:-.02em;margin:0;text-wrap:balance}
+.sub{color:var(--mute);margin:6px 0 0;font-size:15px}
+.figs{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:end}
+.fig1 b{display:block;font-size:clamp(22px,3vw,30px);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fig1 span{font-size:13px;color:var(--mute)}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--blue)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 55%,transparent);outline-offset:1px}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+:root[data-theme=dark] button.pri{color:#2a0b18}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) button.pri{color:#2a0b18}}
+button.sm{min-height:36px;padding:0 12px;font-size:14px}
+button:disabled{opacity:.5;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:20px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px}
+.panel h2{font-size:18px;margin:0 0 12px;font-weight:700}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.f label{display:block;font-size:13px;font-weight:500;color:var(--mute);margin-bottom:3px;white-space:nowrap}
+.f label i{color:var(--red);font-style:normal}
+.f.full{grid-column:1/-1}
+input,select{font:inherit;font-size:16px;width:100%;min-height:42px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--ink)}
+input.bad,select.bad{border-color:var(--red);background:color-mix(in srgb,var(--red) 7%,var(--field))}
+.hint{font-size:13px;color:var(--mute);margin:10px 0 0}
+.stackp{display:grid;gap:20px}
+.stackp .fields{grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr))}
+.fields.f4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.line{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;align-items:end;padding:14px 16px 16px;margin-bottom:12px;border:1px solid var(--line);border-radius:8px;background:var(--field)}
+.line .lh{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;margin:-2px 0 0;font-size:14px;font-weight:700;color:var(--gray)}
+.line .sub2{grid-column:1/-1;font-size:12px;font-weight:700;color:var(--mute);letter-spacing:.04em;border-top:1px dashed var(--line);padding-top:10px;margin-top:2px}
+.line .ty{grid-column:1/3}.line .ac{grid-column:3/5}.line .yr{grid-column:5/7}.line .aq{grid-column:1/3}.line .mg{grid-column:3/5}
+.line .basis{grid-column:1/-1;margin:-2px 0 4px;font-size:13px;color:var(--mute)}
+.line .basis.warn{color:light-dark(#9a5b00,#f0b45a)}
+.line .nm{grid-column:1/-1}
+.line .lh .x{min-height:32px;padding:0 12px;font-weight:500}
+.cb{position:relative}
+.opts{position:absolute;left:0;right:0;top:100%;z-index:20;margin:4px 0 0;padding:4px;list-style:none;max-height:320px;overflow:auto;background:var(--field);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 24px rgb(0 0 0/.15)}
+.opts li{display:flex;justify-content:space-between;gap:12px;padding:9px 10px;border-radius:4px;cursor:pointer;font-size:15px}
+.opts li span{font-size:13px;color:var(--mute);white-space:nowrap}
+.opts li[aria-selected],.opts li:hover{background:var(--hd)}
+.opts li.none{cursor:default;color:var(--mute)}
+input[type=search]::-webkit-search-cancel-button{display:none}
+.ref{margin-top:16px}.ref summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+table.rt{border-collapse:collapse;font-size:14px;width:100%;min-width:640px}
+.rt th,.rt td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left}
+.rt th{background:var(--hd);white-space:nowrap}.rt td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+input.ro{background:var(--panel);color:var(--ink);cursor:default}
+.chk{font-size:12px;color:light-dark(#9a5b00,#f0b45a);white-space:nowrap}
+.lines-foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-top:8px}
+.calc{font-size:13px;color:var(--mute)}
+.sheetbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;justify-content:space-between;margin-bottom:12px}
+.sheetbar h2{font-size:20px;margin:0}
+.sheetbar .f{min-width:min(100%,460px);flex:1}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:6px}
+table.sh{border-collapse:collapse;font-size:13px;min-width:1150px;width:100%;background:var(--field)}
+.sh th,.sh td{border:1px solid light-dark(#000,#555);padding:4px 6px;text-align:center;vertical-align:middle}
+.sh .ttl td{background:var(--gray);color:#fff;font-size:22px;font-weight:900;padding:10px;letter-spacing:.02em}
+.sh .gap td{border:0;height:10px;background:transparent}
+.sh th{background:var(--hd);font-weight:700;white-space:nowrap}
+.sh td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sh td.nw{white-space:nowrap}
+.sh tfoot td{font-weight:700;background:var(--panel)}
+.sh select,.sh input{min-height:34px;font-size:14px;padding:2px 6px}
+.empty{padding:28px;text-align:center;color:var(--mute)}
+.msg{min-height:22px;font-size:14px;margin-top:8px}
+.msg.err{color:var(--red)}
+.msg.ok{color:var(--blue)}
+.sample{font-size:13px;color:var(--mute)}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}.fields.f4{grid-template-columns:repeat(2,minmax(0,1fr))}.line{grid-template-columns:repeat(3,minmax(0,1fr))}.line .ty{grid-column:1}.line .ac{grid-column:2}.line .yr{grid-column:3}.line .aq,.line .mg{grid-column:auto}}
+@media(max-width:600px){.fields,.fields.f4{grid-template-columns:minmax(0,1fr)}.line{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px}.line .ty,.line .ac,.line .it,.line .am,.line .nm,.line .basis{grid-column:1/-1}.line .yr{grid-column:1/-1}.line .aq,.line .mg{grid-column:auto}}
+@media(min-width:420px) and (max-width:600px){.line{grid-template-columns:repeat(6,minmax(0,1fr))}.line .ty{grid-column:1/4}.line .ac{grid-column:4/6}.line .yr{grid-column:6/7}.line>.f:not(.ty):not(.ac):not(.yr):not(.nm){grid-column:span 3}.line .yr label{font-size:12px}}
+.ubar{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;justify-content:space-between;padding:10px max(4vw,16px);border-top:3px solid var(--blue);background:var(--gray);color:#fff;font-size:14px}
+.ubar .who span{opacity:.75}.ubar .mark{font-weight:900;color:light-dark(#ff4d88,#ff5a8c);letter-spacing:.04em;margin-right:10px}
+.ubar button{background:transparent;color:#fff;border-color:rgb(255 255 255/.35)}.ubar button:hover{border-color:#fff}
+.ubar .who b{font-weight:700}
+.role{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;background:rgb(255 255 255/.15);color:#fff;margin-left:6px;white-space:nowrap}
+.role.adm{background:var(--blue);color:#fff}
+.ubar .acts{display:flex;gap:8px;flex-wrap:wrap}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-top:18px;border-bottom:2px solid var(--line)}
+.tabs button{border:0;border-radius:6px 6px 0 0;background:transparent;min-height:44px;font-weight:500;margin-bottom:-2px;border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{border-bottom-color:var(--blue);color:var(--blue);font-weight:700}
+#auth{min-height:100%;display:grid;place-items:center;padding:24px 16px;background:linear-gradient(180deg,var(--gray) 0 38%,var(--panel) 38%)}
+.card{width:min(100%,440px);border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--field);box-shadow:0 10px 30px rgb(0 0 0/.08)}
+.card .ban{background:var(--gray);color:#fff;padding:22px 24px;border-top:4px solid var(--blue)}
+.card .ban b{display:block;font-size:24px;font-weight:500;line-height:1.2;letter-spacing:-.01em}
+.card .ban span{font-size:14px;opacity:.9}
+.card form{padding:20px 24px 24px;display:grid;gap:12px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line)}
+.seg button{border:0;border-radius:0;background:var(--panel);font-weight:500;min-height:48px}
+.seg button[aria-selected=true]{background:var(--field);color:var(--blue);font-weight:700;box-shadow:inset 0 -3px 0 var(--blue)}
+.note{font-size:13px;color:var(--mute);margin:0}
+.note.first{color:light-dark(#9a5b00,#f0b45a);font-weight:500}
+#boot{padding:48px 16px;text-align:center;color:var(--mute)}
+.adm-bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;justify-content:space-between;margin-bottom:12px}
+.adm-bar h2{font-size:20px;margin:0}
+.adm-bar .f{min-width:min(100%,280px)}
+table.at{border-collapse:collapse;width:100%;font-size:14px;min-width:820px}
+.at th,.at td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:middle}
+.at th{background:var(--hd);white-space:nowrap;font-size:13px}
+.at input,.at select{min-height:38px;font-size:15px;padding:4px 8px}
+.at td.nw{white-space:nowrap}
+.at tr.dirty td{background:color-mix(in srgb,var(--blue) 7%,transparent)}
+.at .btns{display:flex;gap:6px;white-space:nowrap}
+.at .me{font-size:12px;color:var(--mute)}
+.newrow{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1.6fr) minmax(0,.6fr) minmax(0,1.4fr) auto;gap:8px;align-items:end;margin-bottom:16px}
+.pwbox{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;align-items:end}
+.temp{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;font-weight:700;background:var(--hd);padding:2px 8px;border-radius:4px}
+@media(max-width:700px){.newrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.newrow .f:first-child,.newrow .f:nth-child(2){grid-column:1/-1}}
+.acts2{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.savest{flex-basis:100%;font-size:13px;color:var(--mute);text-align:right;min-height:18px}
+.savest.warn{color:light-dark(#9a5b00,#f0b45a)}
+.closep{border-color:var(--blue);border-left-width:4px;background:var(--pink)}
+.crow{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.crow .f{min-width:180px}
+.cinfo{margin:0 8px 10px 0;font-weight:700;font-variant-numeric:tabular-nums}
+.cm-top{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:end;justify-content:space-between;margin:8px 0 14px}
+.cm-top h2{font-size:22px;font-weight:500;margin:0}
+.cm-filter{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.6fr);gap:12px;align-items:end;padding:16px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.cm-filter .lab{display:block;font-size:13px;font-weight:500;color:var(--mute);margin-bottom:3px}
+.segc{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--field)}
+.segc button{flex:1;border:0;border-radius:0;border-left:1px solid var(--line);min-height:42px;padding:0 6px;font-size:14px;background:transparent;white-space:nowrap}
+.segc button:first-child{border-left:0}
+.segc button b{font-weight:500;margin-left:4px;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.segc button[aria-pressed=true]{background:var(--gray);color:#fff;font-weight:700}.segc button[aria-pressed=true] b{color:rgb(255 255 255/.75)}
+.cm-figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0 20px}
+.stat{border:1px solid var(--line);border-top:3px solid var(--gray);border-radius:8px;padding:12px 16px;background:var(--field)}
+.stat:first-child{border-top-color:var(--blue)}
+.stat span{display:block;font-size:13px;color:var(--mute)}
+.stat b{display:block;font-size:clamp(20px,2.4vw,26px);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;margin-top:2px}
+.stat small{font-size:14px;font-weight:500;margin-left:2px;color:var(--mute)}
+.clos,.tcard{margin-bottom:20px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--field)}
+.clos .scroll,.tcard .scroll{border:0;border-radius:0}
+.clos-h{display:flex;flex-wrap:wrap;gap:10px 16px;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.clos-h .ti b{display:block;font-size:16px;font-weight:700}
+.clos-h .meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:2px}
+.clos.editing{border-color:var(--blue)}.clos.editing .clos-h{background:color-mix(in srgb,var(--blue) 6%,var(--panel))}
+button.danger{color:var(--red)}button.danger:hover{border-color:var(--red)}
+table.lt{border-collapse:collapse;width:100%;font-size:14px;min-width:1100px}
+.lt th{background:var(--hd);font-size:13px;font-weight:700;color:var(--ink);text-align:left;white-space:nowrap;padding:9px 10px;border-bottom:1px solid var(--line)}
+.lt td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+.lt tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--panel) 55%,transparent)}
+.lt tbody tr:hover td{background:color-mix(in srgb,var(--blue) 5%,transparent)}
+.lt .c{text-align:center}.lt th.r{text-align:right}.lt td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.lt td.nw{white-space:nowrap}
+.lt .mono{font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.lt tfoot td{font-weight:700;background:var(--panel);border-bottom:0;padding:10px}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:4px;background:var(--hd);color:var(--ink)}
+.lt.ed td{padding:4px}.lt.ed input,.lt.ed select{min-height:36px;font-size:14px;padding:2px 6px;width:100%}.lt.ed .nm{min-width:180px}.lt.ed .cd{min-width:150px}.lt.ed input.amt{text-align:right;min-width:110px}.lt.ed .sm2{min-width:80px}.lt.ed select{min-width:120px}
+.edf{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:14px 16px 4px}
+@media(max-width:900px){.cm-filter{grid-template-columns:repeat(2,minmax(0,1fr))}.cm-filter .cls{grid-column:1/-1}.edf{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.cm-filter{grid-template-columns:minmax(0,1fr)}.cm-figs{grid-template-columns:minmax(0,1fr)}.edf{grid-template-columns:minmax(0,1fr)}}
+.clos{margin-bottom:20px}
+.ph{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin-bottom:12px}.ph h2{margin:0}.btns{display:flex;flex-wrap:wrap;gap:6px}
+.jpanel{border:1px solid var(--blue);border-radius:8px;background:var(--field);margin-bottom:14px;overflow:hidden}
+.jpanel .jh{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:12px 16px;background:color-mix(in srgb,var(--blue) 6%,var(--panel));border-bottom:1px solid var(--line)}
+.jpanel .jh b{font-size:16px}.jpanel .jsum{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px 0}.jpanel .jnote{padding:6px 16px 10px;margin:0}
+.jpanel .scroll{border:0;border-top:1px solid var(--line);border-radius:0;max-height:420px;overflow:auto}
+.jpanel .lt{min-width:980px}.jpanel .lt input,.jpanel .lt select{min-height:34px;font-size:14px;padding:2px 6px}.jpanel .lt input.q{width:70px}.jpanel .lt input.it{min-width:140px}.jpanel .lt select{min-width:160px}
+.jpanel .lt tr.off td{opacity:.45}.jpanel input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;accent-color:var(--blue)}.jopt{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:end;padding:10px 16px 12px}.jopt .f{min-width:160px}.jopt .ck{display:flex;gap:6px;align-items:center;font-size:14px;min-height:42px}.jopt .ck input{width:auto;min-height:0}.jopt .hint{flex-basis:100%}.jpanel .jf{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--line)}
+.lockno{color:var(--red);font-weight:500}.lt .me{font-size:12px;color:var(--mute)}.lockok{color:var(--mute)}
+.st-lock{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:4px;background:var(--gray);color:#fff}.st-open{display:inline-block;font-size:12px;padding:1px 8px;border-radius:4px;background:var(--hd)}
+.lockrule{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.8fr) minmax(0,1.6fr)}
+.sh td.dup{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red);font-weight:700}
+.clos-h .btns{display:flex;flex-wrap:wrap;gap:6px}
+.edited{color:var(--blue);font-weight:500}
+.rt td.nw{white-space:nowrap}.rt th.r{text-align:right}.rt tfoot td{font-weight:700;background:var(--panel);border-bottom:0}
+table.cum{min-width:1000px}
+.tabs{overflow-x:auto}.tabs button{flex:none}
+</style>
+</head>
+<body>
+<div id="boot" role="status">불러오는 중입니다…</div>
+
+<section id="auth" hidden>
+  <div class="card">
+    <div class="ban"><b>고정자산 검수 및 등록 보고서</b><span>로그인 후 사용할 수 있습니다.</span></div>
+    <div class="seg" role="tablist"><button type="button" role="tab" id="tLogin" aria-selected="true">로그인</button><button type="button" role="tab" id="tJoin" aria-selected="false">회원가입</button></div>
+    <form id="fLogin" autocomplete="on">
+      <div class="f"><label for="lId">사번</label><input id="lId" autocomplete="username" inputmode="numeric" autocapitalize="off" spellcheck="false" placeholder="예: 26036" required></div>
+      <div class="f"><label for="lPw">비밀번호</label><input id="lPw" type="password" autocomplete="current-password" required></div>
+      <button class="pri" type="submit">로그인</button>
+      <div class="msg" id="lMsg" role="status"></div>
+    </form>
+    <form id="fJoin" hidden autocomplete="off">
+      <p class="note first" id="firstNote" hidden>아직 가입한 사람이 없습니다. 처음 가입하는 계정이 관리자가 됩니다.</p>
+      <div class="f"><label for="jId">사번 <i>*</i></label><input id="jId" autocomplete="username" inputmode="numeric" autocapitalize="off" spellcheck="false" placeholder="숫자만, 예: 26036"></div>
+      <div class="f"><label for="jName">이름 <i>*</i></label><input id="jName" autocomplete="name"></div>
+      <div class="f"><label for="jPw">비밀번호 <i>*</i></label><input id="jPw" type="password" autocomplete="new-password" placeholder="8자 이상"></div>
+      <div class="f"><label for="jPw2">비밀번호 확인 <i>*</i></label><input id="jPw2" type="password" autocomplete="new-password"></div>
+      <button class="pri" type="submit">가입하기</button>
+      <p class="note">가입하면 사용자 권한으로 시작합니다. 관리자 권한은 관리자가 줄 수 있습니다.</p>
+      <div class="msg" id="jMsg" role="status"></div>
+    </form>
+  </div>
+</section>
+
+<div id="app" hidden>
+<div class="ubar"><div class="who"><span class="mark">ATEC</span><b id="uName"></b> <span id="uId"></span><span class="role" id="uRole"></span></div>
+  <div class="acts"><button class="sm" id="bPw">비밀번호 변경</button><button class="sm" id="bOut">로그아웃</button></div></div>
+
+<div class="band" id="pwPanel" hidden style="padding-bottom:0"><div class="wrap panel">
+  <h2 id="pwTitle">비밀번호 변경</h2>
+  <form id="fPw" class="pwbox">
+    <div class="f"><label for="pCur">현재 비밀번호</label><input id="pCur" type="password" autocomplete="current-password"></div>
+    <div class="f"><label for="pNew">새 비밀번호 (8자 이상)</label><input id="pNew" type="password" autocomplete="new-password"></div>
+    <div class="f"><label for="pNew2">새 비밀번호 확인</label><input id="pNew2" type="password" autocomplete="new-password"></div>
+    <div style="display:flex;gap:8px"><button class="pri" type="submit">변경</button><button type="button" id="pCancel">닫기</button></div>
+  </form>
+  <div class="msg" id="pMsg" role="status"></div>
+</div></div>
+
+<header class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>고정자산 검수 및 등록 보고서</h1>
+      <p class="sub">필수값만 넣으면 자산명·자산코드·금액 분할이 채워지고, 엑셀 양식 그대로 내려받습니다.</p>
+    </div>
+    <div class="figs" id="figs">
+      <div class="fig1"><b id="sCnt">0건</b><span>등록 자산</span></div>
+      <div class="fig1"><b id="sSum">0원</b><span>취득가액 합계</span></div>
+      <div class="fig1"><b id="sMon">0원</b><span>월 감가상각비(정액법)</span></div>
+      <div class="acts2"><button id="dl">엑셀 내려받기</button><button id="bSave">임시저장</button><button class="pri" id="bClose">등록</button><span id="saveSt" class="savest"></span></div>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist" id="tabs">
+    <button role="tab" data-v="report" aria-selected="true">보고서 작성</button>
+    <button role="tab" data-v="close" aria-selected="false">등록 내역</button>
+    <button role="tab" data-v="lock" class="admin-only" aria-selected="false">월 마감 관리</button>
+    <button role="tab" data-v="types" class="admin-only" aria-selected="false">자산유형 관리</button>
+    <button role="tab" data-v="users" class="admin-only" aria-selected="false">계정 관리</button>
+  </nav>
+  <div class="msg" id="msg" role="status"></div>
+</div></header>
+
+<main id="v-report">
+<section class="band" style="padding-top:0"><div class="wrap stackp">
+  <div class="panel closep" id="closePanel" hidden>
+    <h2>보고서 등록</h2>
+    <p class="hint" style="margin:0 0 12px">등록하면 회사 기록으로 저장되어 등록 내역 탭에서 누구나 조회할 수 있고, 이후에는 관리자만 고칠 수 있습니다. 등록하지 않은 보고서는 저장되지 않습니다(임시저장은 본인만 보관).</p>
+    <div class="crow"><p id="cInfo" class="cinfo"></p><button class="pri" id="cOk">등록 확정</button><button id="cCancel">취소</button></div>
+  </div>
+  <div class="panel">
+    <h2>작성자 정보</h2>
+    <div class="fields f4">
+      <div class="f"><label for="ym">보고서 작성 년월 <i>*</i></label><input type="month" id="ym"></div>
+      <div class="f"><label for="date">작성일 <i>*</i></label><input type="date" id="date"></div>
+      <div class="f"><label for="author">작성/검수 (로그인 계정)</label><input id="author" readonly class="ro" tabindex="-1"></div>
+      <div class="f"><label for="dept">소속 <i>*</i></label><input id="dept" placeholder="예: 제조팀"></div>
+    </div>
+    <p class="hint" id="lockNote"></p>
+  </div>
+  <div class="panel">
+    <div class="ph"><h2>취득 자산</h2><div class="btns"><button class="sm" id="jOpen">분개장 불러오기</button><input type="file" id="jFile" accept=".xlsx,.xls,.csv" hidden></div></div>
+    <div class="jpanel" id="jPanel" hidden></div>
+    <div id="lines"></div>
+    <p class="msg err" id="dupMsg" hidden></p>
+    <div class="lines-foot">
+      <button class="sm" id="addLine">+ 자산 추가</button>
+      <span class="calc">자산코드 = 코드머리 + 취득일(YYYYMMDD) + 4자리 순번. 코드순번을 비우면 이미 등록된 코드와 겹치지 않는 번호가 자동으로 붙습니다. 총액은 수량으로 나눠 원 단위 나머지를 앞 행부터 1원씩 더합니다.</span>
+    </div>
+  </div>
+</div></section>
+<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="sheetbar">
+    <h2>보고서 미리보기</h2>
+    <div class="f"><label for="fname">파일 이름</label><input id="fname"></div>
+    <div class="btns"><button class="sm" id="reset">새 보고서</button><button class="sm pri" id="dl2">엑셀로 내려받기</button></div>
+  </div>
+  <div class="scroll"><table class="sh" id="sheet"></table></div>
+  <p class="sample">작성 중인 보고서는 임시저장을 누르면 본인 계정에만 저장되어 다른 사람에게 보이지 않습니다. 등록해야 회사 기록으로 남습니다.</p>
+</div></section>
+</main>
+
+<main id="v-close" hidden><section class="band" style="padding-top:0"><div class="wrap">
+  <div class="cm-top"><div><h2>등록 내역</h2><p class="hint" style="margin:2px 0 0">등록된 보고서만 보입니다. 조건을 고르면 해당 자산만 바로 모아 보여 줍니다.</p></div><button id="cmDl" class="pri">엑셀 내려받기</button></div>
+  <div class="cm-filter">
+    <div class="f"><label for="cmSel">조회 범위</label><select id="cmSel"><option value="all">전체 (누적)</option></select></div>
+    <div class="f"><label for="cmAuth">작성자</label><select id="cmAuth"><option value="all">전체 작성자</option></select></div>
+    <div class="f"><label for="cmAsset">유형자산 종류</label><select id="cmAsset"><option value="all">전체 자산</option></select></div>
+    <div class="f cls"><span class="lab" id="clsLab">구분</span><div class="segc" id="cmCls" role="group" aria-labelledby="clsLab"></div></div>
+  </div>
+  <div class="cm-figs" id="cmFigs"></div>
+  <div id="cmBody"></div>
+</div></section></main>
+
+<main id="v-lock" hidden><section class="band" style="padding-top:0"><div class="wrap">
+  <div class="cm-top"><div><h2>월 마감 관리</h2><p class="hint" style="margin:2px 0 0">마감된 월(보고서 작성 년월 기준)에는 보고서를 새로 등록하거나 고치거나 지울 수 없습니다. 기준일이 지나면 자동으로 마감되고, 여기서 바로 마감하거나 다시 열 수 있습니다.</p></div></div>
+  <div class="cm-filter lockrule">
+    <div class="f"><label for="lkRel">자동 마감 기준</label><select id="lkRel"><option value="next">다음 달</option><option value="same">해당 월</option></select></div>
+    <div class="f"><label for="lkDay">기준일 (이 날이 지나면 마감)</label><input id="lkDay" type="number" min="1" max="31" inputmode="numeric"></div>
+    <div class="f"><button class="pri" id="lkSave" style="width:100%">기준 저장</button></div>
+    <p class="hint" id="lkEx" style="margin:0;align-self:center"></p>
+  </div>
+  <div class="msg" id="lkMsg" role="status"></div>
+  <div class="tcard"><div class="scroll"><table class="lt" style="min-width:760px"><thead><tr><th>월</th><th class="r">등록 보고서</th><th class="r">자산</th><th class="r">취득가액</th><th>자동 마감일</th><th>상태</th><th></th></tr></thead><tbody id="lkBody"></tbody></table></div></div>
+</div></section></main>
+
+<main id="v-types" hidden><section class="band" style="padding-top:0"><div class="wrap">
+  <div class="adm-bar"><h2>자산유형 관리</h2><div class="f"><label for="tq">찾기</label><input id="tq" type="search" placeholder="이름, 계정으로 찾기"></div></div>
+  <p class="hint" style="margin:0 0 12px">사용자는 여기서 정한 감가상각계정과 상각 년수를 바꿀 수 없습니다. 상각 년수 0은 비상각(토지 등)이며 보고서에 “-”로 들어갑니다. 고친 줄은 저장을 눌러야 반영됩니다.</p>
+  <div class="panel newrow" id="newType">
+    <div class="f"><label for="nName">이름 <i>*</i></label><input id="nName" placeholder="예: 컴퓨터HW/제조"></div>
+    <div class="f"><label for="nAcct">감가상각계정 <i>*</i></label><input id="nAcct" placeholder="예: (제)감가상각비(HW)"></div>
+    <div class="f"><label for="nYrs">상각 년수 <i>*</i></label><input id="nYrs" type="number" min="0" max="60" inputmode="numeric"></div>
+    <div class="f"><label for="nCd">ERP 자산계정코드</label><input id="nCd" inputmode="numeric" placeholder="예: 13638000"></div>
+    <div class="f"><label for="nKw">검색어</label><input id="nKw" placeholder="예: 노트북 모니터"></div>
+    <button class="pri sm" id="nAdd" style="min-height:42px">추가</button>
+  </div>
+  <div class="scroll"><table class="at"><thead><tr><th style="width:22%">이름</th><th style="width:24%">감가상각계정</th><th style="width:8%">상각 년수</th><th style="width:12%">ERP 자산계정코드</th><th>검색어</th><th style="width:150px"></th></tr></thead><tbody id="tBody"></tbody></table></div>
+</div></section></main>
+
+<main id="v-users" hidden><section class="band" style="padding-top:0"><div class="wrap">
+  <div class="adm-bar"><h2>계정 관리</h2><span class="hint" id="uCount" style="margin:0"></span></div>
+  <p class="hint" style="margin:0 0 12px">역할과 상태는 바꾸는 즉시 저장됩니다. 사용 중지한 계정은 로그인할 수 없습니다. 비밀번호를 초기화하면 임시 비밀번호가 한 번만 표시되고, 그 사람은 다음 로그인 때 새 비밀번호를 정해야 합니다.</p>
+  <div class="msg" id="uMsg" role="status" style="margin:0 0 8px"></div>
+  <div class="scroll"><table class="at"><thead><tr><th>사번</th><th>이름</th><th style="width:130px">역할</th><th style="width:130px">상태</th><th>가입일</th><th>마지막 로그인</th><th style="width:210px"></th></tr></thead><tbody id="uBody"></tbody></table></div>
+</div></section></main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const won=n=>Math.round(n).toLocaleString("ko-KR");
+const fmtD=s=>{if(!s)return "-";const d=new Date(s);return isNaN(d)?"-":`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`};
+const SKEY="fa-session";
+let db=null,ACC={},accReady=false,TYPES=[],TM={},me=null;
+
+// ---------- 비밀번호 (PBKDF2) ----------
+const b64=u=>btoa(String.fromCharCode(...new Uint8Array(u)));
+const ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function hashPw(pw,salt){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveBits"]);
+  return b64(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:ub64(salt),iterations:150000},k,256))}
+const newSalt=()=>b64(crypto.getRandomValues(new Uint8Array(16)));
+const tempPw=()=>{const a="abcdefghjkmnpqrstuvwxyz23456789";return Array.from(crypto.getRandomValues(new Uint8Array(10)),x=>a[x%a.length]).join("")};
+const ID_RE=/^\d{3,12}$/;
+
+// ---------- 화면 전환 ----------
+function showOnly(id){["boot","auth","app"].forEach(x=>$(x).hidden=x!==id)}
+function boot(t){$("boot").textContent=t;showOnly("boot")}
+function setTab(t){$("tLogin").setAttribute("aria-selected",t==="login");$("tJoin").setAttribute("aria-selected",t==="join");$("fLogin").hidden=t!=="login";$("fJoin").hidden=t!=="join";$("firstNote").hidden=!(accReady&&!Object.keys(ACC).length)}
+$("tLogin").onclick=()=>setTab("login");$("tJoin").onclick=()=>setTab("join");
+const isAdmin=()=>me&&ACC[me]?.role==="admin";
+function view(v){if((v==="types"||v==="users"||v==="lock")&&!isAdmin())v="report";
+  document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===v));
+  ["report","close","lock","types","users"].forEach(x=>$("v-"+x).hidden=x!==v);$("figs").hidden=v!=="report";
+  if(v==="types")renderTypes();if(v==="users")renderUsers();if(v==="close")renderClose();if(v==="lock")renderLock()}
+$("tabs").onclick=e=>{const b=e.target.closest("button[data-v]");if(b)view(b.dataset.v)};
+
+// ---------- 로그인 / 가입 ----------
+function m(el,t,k){const x=$(el);x.textContent=t;x.className="msg "+(k||"")}
+$("fJoin").addEventListener("submit",async e=>{e.preventDefault();
+  const id=$("jId").value.trim().toLowerCase(),name=$("jName").value.trim(),pw=$("jPw").value,pw2=$("jPw2").value;
+  if(!ID_RE.test(id))return m("jMsg","사번은 숫자로만 넣어 주세요 (3~12자리).","err");
+  if(!name)return m("jMsg","이름을 넣어 주세요.","err");
+  if(pw.length<8)return m("jMsg","비밀번호는 8자 이상이어야 합니다.","err");
+  if(pw!==pw2)return m("jMsg","비밀번호 확인이 다릅니다.","err");
+  m("jMsg","가입 중…");
+  try{
+    const ref=db.doc("accounts/"+id),ex=await ref.get();if(ex.exists)return m("jMsg","이미 가입한 사번입니다.","err");
+    const all=await db.collection("accounts").get();const first=all.docs.length===0&&!all.metadata?.fromCache;
+    const salt=newSalt();
+    await ref.set({id,name,role:first?"admin":"user",status:"active",salt,hash:await hashPw(pw,salt),created:new Date().toISOString(),lastLogin:"",mustChange:false});
+    $("fJoin").reset();setTab("login");$("lId").value=id;$("lPw").focus();
+    m("lMsg",first?"가입되었습니다. 첫 계정이라 관리자로 등록했습니다. 로그인해 주세요.":"가입되었습니다. 로그인해 주세요.","ok");m("jMsg","");
+  }catch(err){m("jMsg","가입하지 못했습니다. 이 페이지에 쓰기 권한이 있는지 확인해 주세요. ("+(err?.message||err)+")","err")}
+});
+$("fLogin").addEventListener("submit",async e=>{e.preventDefault();
+  const id=$("lId").value.trim().toLowerCase(),pw=$("lPw").value;if(!id||!pw)return m("lMsg","사번과 비밀번호를 넣어 주세요.","err");
+  m("lMsg","확인 중…");
+  try{
+    const s=await db.doc("accounts/"+id).get();const a=s.exists?s.data():null;
+    if(!a||await hashPw(pw,a.salt)!==a.hash)return m("lMsg","사번 또는 비밀번호가 맞지 않습니다.","err");
+    if(a.status!=="active")return m("lMsg","관리자가 사용을 중지한 계정입니다. 관리자에게 문의해 주세요.","err");
+    try{localStorage.setItem(SKEY,id)}catch(e){}
+    $("lPw").value="";m("lMsg","");
+    db.doc("accounts/"+id).update({lastLogin:new Date().toISOString()}).catch(()=>{});
+    enter(id,a);
+  }catch(err){m("lMsg","로그인하지 못했습니다: "+(err?.message||err),"err")}
+});
+function logout(t){me=null;try{localStorage.removeItem(SKEY)}catch(e){}hidePop();$("pwPanel").hidden=true;showOnly("auth");setTab("login");if(t)m("lMsg",t,"err")}
+$("bOut").onclick=()=>logout();
+
+// ---------- 비밀번호 변경 ----------
+function openPw(force){$("pwPanel").hidden=false;$("pwTitle").textContent=force?"새 비밀번호를 정해 주세요":"비밀번호 변경";$("pCancel").hidden=!!force;$("fPw").reset();m("pMsg",force?"관리자가 비밀번호를 초기화했습니다. 받은 임시 비밀번호를 현재 비밀번호에 넣고 새 비밀번호를 정해 주세요.":"");$("pCur").focus()}
+$("bPw").onclick=()=>openPw(false);$("pCancel").onclick=()=>{$("pwPanel").hidden=true};
+$("fPw").addEventListener("submit",async e=>{e.preventDefault();const a=ACC[me];if(!a)return;
+  const cur=$("pCur").value,n1=$("pNew").value,n2=$("pNew2").value;
+  if(await hashPw(cur,a.salt)!==a.hash)return m("pMsg","현재 비밀번호가 맞지 않습니다.","err");
+  if(n1.length<8)return m("pMsg","새 비밀번호는 8자 이상이어야 합니다.","err");if(n1!==n2)return m("pMsg","새 비밀번호 확인이 다릅니다.","err");
+  const salt=newSalt();try{await db.doc("accounts/"+me).update({salt,hash:await hashPw(n1,salt),mustChange:false});$("fPw").reset();m("pMsg","비밀번호를 바꿨습니다.","ok");$("pCancel").hidden=false;setTimeout(()=>{$("pwPanel").hidden=true},1500)}
+  catch(err){m("pMsg","바꾸지 못했습니다: "+(err?.message||err),"err")}});
+
+function paintUser(){const a=ACC[me];if(!a)return;if(S&&$("author")){S.c.author=a.name;$("author").value=a.name}$("uName").textContent=a.name;$("uId").textContent="("+a.id+")";$("uRole").textContent=a.role==="admin"?"관리자":"사용자";$("uRole").className="role"+(a.role==="admin"?" adm":"");
+  document.querySelectorAll(".admin-only").forEach(x=>x.hidden=a.role!=="admin");
+  if(a.role!=="admin"&&(!$("v-types").hidden||!$("v-users").hidden))view("report")}
+function enter(id,a){me=id;cmSel="all";cmAsset=cmCls=cmAuth="all";cEdit=null;ACC[id]=ACC[id]||{...a,id};loadDraft();dbSaved="";dirty=false;paintUser();fillCommon();all();view("report");showOnly("app");paintSave();pullDraft();if(a.mustChange)openPw(true)}
+
+// ---------- 자산유형 ----------
+function setTypes(list){TYPES=list.sort((a,b)=>(a.ord??9999)-(b.ord??9999)||String(a.name).localeCompare(b.name,"ko"));TM=Object.fromEntries(TYPES.map(t=>[t.id,t]))}
+const acctOf=t=>t?((+t.years>0)?(t.acct||""):"-"):"";
+const yrsOf=t=>t?((+t.years>0)?+t.years:"-"):"";
+const tLabel=t=>`${t.name}`;
+const tSub=t=>`${+t.years>0?t.years+"년":"비상각"} · ${acctOf(t)}`;
+
+// ---------- 보고서 상태 ----------
+const newLine=p=>({type:"",item:"",prefix:"",qty:1,mode:"total",amt:"",name:"",acq:p?.acq||today(),mgr:p?.mgr||"",use:p?.use||"-",label:p?.label||"N/A",start:""});
+const blank=()=>({c:{ym:today().slice(0,7),date:today(),author:ACC[me]?.name||"",dept:""},lines:[newLine()],fname:""});
+// 예전 형식(공통 정보에 취득일·관리자·용도·라벨·시작 순번)을 자산별로 옮긴다
+function norm(S){const c=S.c||{};if(!c.ym)c.ym=(c.date||today()).slice(0,7);
+  S.lines.forEach((l,i)=>{if(l.acq==null)l.acq=c.acq||today();if(l.mgr==null)l.mgr=c.mgr||"";if(l.use==null)l.use=c.use||"-";if(l.label==null)l.label=c.label||"N/A";if(l.start==null)l.start=i===0&&c.start?String(c.start):""});
+  ["acq","mgr","use","label","start"].forEach(k=>delete c[k]);S.c=c;return S}
+const kindOf=r=>(r.type??r.typeName)||r.acct?grpOf({type:r.type??r.typeName,acct:r.acct}):"";
+const ymTitle=ym=>/^\d{4}-\d{2}$/.test(ym||"")?`${ym.slice(0,4)}년 ${+ym.slice(5,7)}월 `:"";
+const RTITLE="고정자산 검수 및 등록 보고서";
+let S=null,rowx={},fnameTouched=false;
+const dkey=()=>"fa-report-v2-"+me;
+function loadDraft(){S=null;try{S=JSON.parse(localStorage.getItem(dkey())||"null")}catch(e){}
+  if(!S){try{const o=JSON.parse(localStorage.getItem("fa-report-v1")||"null");if(o&&o.c&&Array.isArray(o.lines))S=o}catch(e){}}
+  if(!S||!S.c||!Array.isArray(S.lines))S=blank();
+  ["cls","kind","years","acct"].forEach(k=>delete S.c[k]);
+  S.lines.forEach(l=>{if(l.type&&!TM[l.type]){const t=TYPES.find(x=>x.legacy===l.type);if(t)l.type=t.id}["kind","years"].forEach(k=>delete l[k])});
+  norm(S);rowx=S.rowx||{};fnameTouched=!!S.fname}
+function save(clean){S.rowx=rowx;if(!clean&&me){dirty=true;paintSave()}try{localStorage.setItem(dkey(),JSON.stringify(S))}catch(e){}}
+function ymd(s){return (s||"").replaceAll("-","")}
+function defName(){const c=S.c,d=c.date||c.acq||today();const it=[...new Set(S.lines.map(l=>l.item).filter(Boolean))].join("_")||"자산";return `${d.slice(2,4)}.${d.slice(5,7)}_고정자산_등록_보고서_${c.dept||"부서"}_${it}_투자`}
+function basis(l){const t=TM[l.type];if(!TYPES.length)return "등록된 자산유형이 없습니다. 관리자에게 요청해 주세요.";
+  if(l.type&&!t)return "이 자산유형은 관리자가 삭제했습니다. 다시 골라 주세요.";
+  if(!t)return "자산유형을 검색해서 고르세요. 예: 제조 노트북, 판관 건물, 지게차, 특허";
+  const k=grpOf({type:t.name,acct:t.acct});return `유형자산 종류: ${k} · `+(+t.years>0?`상각 ${t.years}년 · ${t.acct} · 관리자가 정한 값이라 바꿀 수 없습니다.`:"비상각 자산입니다. 보고서에는 계정과 상각 년수가 “-”로 들어갑니다.")}
+let autoSt=[];
+const defAsset=l=>`${S.c.dept||""} ${l.item||""}${l.mgr?`(${l.mgr})`:""}`.trim();
+function rows(){
+  const out=[];const taken=new Set(closedCodes().keys());autoSt=[];
+  S.lines.forEach((l,li)=>{const t=TM[l.type];
+    const q=Math.max(0,parseInt(l.qty)||0),a=Math.round(Number(String(l.amt).replace(/,/g,""))||0);
+    let amts=[];if(l.mode==="unit")amts=Array(q).fill(a);else if(q){const base=Math.floor(a/q),r=a-base*q;amts=Array.from({length:q},(_,i)=>base+(i<r?1:0))}
+    const head=`${l.prefix||""}${ymd(l.acq)}`;let st=parseInt(l.start);
+    if(!(st>0)){let mx=0;taken.forEach(c=>{if(c.length===head.length+4&&c.startsWith(head)){const n=parseInt(c.slice(-4),10);if(n>mx)mx=n}});st=mx+1}
+    autoSt[li]=st;const name=(l.name||"").trim()||defAsset(l);
+    amts.forEach((v,j)=>{const code=head+String(st+j).padStart(4,"0");taken.add(code);
+      out.push({li,name,typeName:t?.name||"",acct:acctOf(t),yrs:yrsOf(t),code,amt:v,acq:l.acq||"",mgr:l.mgr||"",use:(l.use||"").trim()||"-",label0:l.label||"N/A"})})});
+  return out.map((r,i)=>({...r,no:i+1,label:rowx[i]?.label??r.label0,note:rowx[i]?.note??""}));
+}
+function sheetHead(inner){const h=`<tr><th rowspan="2">No.</th><th rowspan="2">작성일</th><th rowspan="2">작성/검수</th><th colspan="7">자산 정보</th><th colspan="3">사용 정보</th><th>등록 증빙</th><th rowspan="2">비고</th></tr>
+  <tr><th>유형자산 종류</th><th>자산명</th><th>자산코드</th><th>취득일</th><th>감가상각계정</th><th>상각 년수</th><th>취득가액</th><th>소속</th><th>관리자</th><th>용도</th><th>라벨부착</th></tr>`;return inner?h:`<thead>${h}</thead>`}
+function lineAmt(l){const q=Math.max(0,parseInt(l.qty)||0),a=Number(l.amt)||0;return l.mode==="unit"?a*q:(q?a:0)}
+function renderLines(){
+  $("lines").innerHTML=S.lines.map((l,i)=>{const t=TM[l.type];return `<div class="line" data-i="${i}">
+    <div class="lh"><span>자산 ${i+1}</span><button class="x sm" data-del="${i}" aria-label="${i+1}번 자산 삭제"${S.lines.length<2?" disabled":""}>삭제</button></div>
+    <div class="f ty cb"><label for="ty${i}">자산유형 <i>*</i></label><input id="ty${i}" data-k="type" type="search" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" value="${esc(t?tLabel(t):"")}" placeholder="검색: 제조 노트북, 판관 컴퓨터, 토지…"></div>
+    <div class="f ac"><label for="kd${i}">감가상각계정</label><input id="kd${i}" readonly class="ro" tabindex="-1" value="${esc(acctOf(t))}" placeholder="자동"></div>
+    <div class="f yr"><label for="yr${i}">상각 년수</label><input id="yr${i}" readonly class="ro" tabindex="-1" value="${esc(yrsOf(t))}" placeholder="자동"></div>
+    <p class="basis${l.type&&!t?" warn":""}" id="bs${i}">${esc(basis(l))}</p>
+    <div class="f it"><label for="it${i}">품목 <i>*</i></label><input id="it${i}" data-k="item" value="${esc(l.item)}" placeholder="예: 데스크탑"></div>
+    <div class="f"><label for="px${i}">코드머리</label><input id="px${i}" data-k="prefix" value="${esc(l.prefix)}" maxlength="4"></div>
+    <div class="f st"><label for="st${i}">코드순번</label><input id="st${i}" data-k="start" type="number" min="1" inputmode="numeric" value="${esc(l.start)}" placeholder="자동"></div>
+    <div class="f"><label for="q${i}">수량 <i>*</i></label><input id="q${i}" data-k="qty" type="number" min="1" inputmode="numeric" value="${esc(l.qty)}"></div>
+    <div class="f"><label for="md${i}">금액 기준</label><select id="md${i}" data-k="mode"><option value="total"${l.mode==="total"?" selected":""}>총액</option><option value="unit"${l.mode==="unit"?" selected":""}>단가</option></select></div>
+    <div class="f am"><label for="am${i}">${l.mode==="unit"?"단가":"총 취득가액"}(원) <i>*</i></label><input id="am${i}" data-k="amt" inputmode="numeric" value="${esc(l.amt===""?"":won(l.amt))}"></div>
+    <div class="f aq"><label for="aq${i}">취득일 <i>*</i></label><input id="aq${i}" data-k="acq" type="date" value="${esc(l.acq)}"></div>
+    <div class="f mg"><label for="mg${i}">관리자 <i>*</i></label><input id="mg${i}" data-k="mgr" value="${esc(l.mgr)}" placeholder="사용자 이름"></div>
+    <div class="f"><label for="us${i}">용도</label><input id="us${i}" data-k="use" value="${esc(l.use)}" placeholder="없으면 -"></div>
+    <div class="f"><label for="lb${i}">라벨부착</label><select id="lb${i}" data-k="label">${["N/A","완료","미완료"].map(o=>`<option${o===l.label?" selected":""}>${o}</option>`).join("")}</select></div>
+    <div class="f nm"><label for="nm${i}">자산명 (비우면 “소속 품목(관리자)”)</label><input id="nm${i}" data-k="name" value="${esc(l.name)}" placeholder="${esc(defAsset(l)||"소속·품목·관리자를 넣으면 자동으로 만들어집니다")}"></div>
+  </div>`}).join("");
+}
+function refreshLineTypes(){S.lines.forEach((l,i)=>{const t=TM[l.type];if(!$("ty"+i))return;
+  if(document.activeElement!==$("ty"+i))$("ty"+i).value=t?tLabel(t):"";$("kd"+i).value=acctOf(t);$("yr"+i).value=yrsOf(t);$("bs"+i).textContent=basis(l);$("bs"+i).classList.toggle("warn",!!(l.type&&!t))})}
+function renderSheet(){
+  if(me)S.c.author=myName();paintLock();const R=rows(),c=S.c,sum=R.reduce((s,r)=>s+r.amt,0);
+  const mon=S.lines.reduce((s,l)=>{const y=+TM[l.type]?.years;return y>0?s+lineAmt(l)/y/12:s},0);
+  $("sCnt").textContent=R.length+"건";$("sSum").textContent=won(sum)+"원";$("sMon").textContent=won(mon)+"원";
+  if(!fnameTouched){S.fname="";$("fname").value=defName()}
+  S.lines.forEach((l,i)=>{const x=$("st"+i);if(x)x.placeholder=autoSt[i]?`자동 (${autoSt[i]}번부터)`:"자동";const n=$("nm"+i);if(n)n.placeholder=defAsset(l)||"소속·품목·관리자를 넣으면 자동으로 만들어집니다"});
+  const head=`<tr class="ttl"><td colspan="15">${esc(ymTitle(c.ym)+RTITLE)}</td></tr><tr class="gap"><td colspan="15"></td></tr>`+sheetHead(true);
+  
+  const D=dupCodes(R);paintDup(D,R);
+  const body=R.length?R.map((r,i)=>`<tr><td>${r.no}</td><td class="nw">${esc(c.date)}</td><td>${esc(c.author)}</td><td class="nw">${esc(kindOf(r))}</td><td>${esc(r.name)}</td><td class="nw${D.has(r.code)?" dup":""}"${D.has(r.code)?` title="${esc(D.get(r.code))}"`:""}>${esc(r.code)}</td><td class="nw">${esc(r.acq)}</td><td class="nw">${esc(r.acct)}</td><td>${esc(r.yrs)}</td><td class="n">${won(r.amt)}</td><td class="nw">${esc(c.dept)}</td><td class="nw">${esc(r.mgr)}</td><td>${esc(r.use)}</td>
+    <td><select data-lb="${i}" aria-label="${r.no}번 라벨부착">${["N/A","완료","미완료"].map(o=>`<option${o===r.label?" selected":""}>${o}</option>`).join("")}</select></td>
+    <td><input data-nt="${i}" value="${esc(r.note)}" aria-label="${r.no}번 비고"></td></tr>`).join("")
+    :`<tr><td colspan="15" class="empty">자산유형, 품목, 수량, 금액을 넣으면 행이 만들어집니다.</td></tr>`;
+  const foot=R.length?`<tfoot><tr><td colspan="9">합계</td><td class="n">${won(sum)}</td><td colspan="5"></td></tr></tfoot>`:"";
+  $("sheet").innerHTML=`<thead>${head}</thead><tbody>${body}</tbody>${foot}`;
+}
+// 자산코드 중복: 이미 마감된 코드(except 제외) + 같은 목록 안의 중복
+function closedCodes(except){const M=new Map();CLOS.forEach(cl=>{if(cl.id===except)return;cl.rows.forEach(r=>{const k=String(r.code||"").trim();if(k&&!M.has(k))M.set(k,`${mLabel(cl.month)} 등록 · ${cl.c?.dept||""} ${r.name||""}`.trim())})});return M}
+function dupCodes(R,except){const M=closedCodes(except),D=new Map(),seen=new Set();
+  R.forEach(r=>{const k=String(r.code||"").trim();if(!k)return;if(M.has(k))D.set(k,"이미 등록된 코드: "+M.get(k));else if(seen.has(k))D.set(k,"이 보고서 안에서 겹치는 코드");seen.add(k)});return D}
+function paintDup(D,R){const x=$("dupMsg");if(!x)return;const bad=new Set(R.filter(r=>D.has(r.code)).map(r=>r.li));
+  S.lines.forEach((l,i)=>$("st"+i)?.classList.toggle("bad",bad.has(i)));
+  if(!D.size){x.hidden=true;x.textContent="";return}
+  x.hidden=false;x.textContent=`자산코드가 겹칩니다: ${[...D.keys()].slice(0,5).join(", ")}${D.size>5?` 외 ${D.size-5}건`:""}. ${[...bad].map(i=>`자산 ${i+1}`).join(", ")}의 코드순번을 바꾸거나 비워 두면(자동) 겹치지 않는 번호가 붙습니다.`}
+const CF=["ym","date","author","dept"];const myName=()=>ACC[me]?.name||me||"";
+function fillCommon(){if(S&&me)S.c.author=myName();CF.forEach(k=>{$(k).value=S.c[k]??""});$("fname").value=S.fname||defName()}
+function all(){renderLines();renderSheet();save()}
+CF.filter(k=>k!=="author").forEach(k=>$(k).addEventListener("input",e=>{S.c[k]=e.target.value;e.target.classList.remove("bad");renderSheet();save()}));
+
+// 자산유형 검색
+const pop=document.createElement("ul");pop.className="opts";pop.id="opts";pop.setAttribute("role","listbox");pop.hidden=true;
+let popFor=-1,hits=[],act=0;
+function search(q){q=q.trim().toLowerCase();if(!q)return TYPES;const ws=q.split(/\s+/);return TYPES.filter(t=>{const k=`${t.name} ${t.acct} ${t.kw||""} ${+t.years>0?t.years+"년":"비상각"}`.toLowerCase();return ws.every(w=>k.includes(w))})}
+function showPop(i,q){popFor=i;hits=search(q);act=0;$("ty"+i).parentElement.appendChild(pop);
+  pop.innerHTML=hits.length?hits.map((t,j)=>`<li role="option" id="op${j}" data-j="${j}"${j===act?' aria-selected="true"':""}><b>${esc(tLabel(t))}</b><span>${esc(tSub(t))}</span></li>`).join(""):`<li class="none">${TYPES.length?`“${esc(q)}”에 맞는 자산유형이 없습니다.`:"등록된 자산유형이 없습니다. 관리자에게 요청해 주세요."}</li>`;
+  pop.hidden=false;pop.scrollTop=0;$("ty"+i).setAttribute("aria-expanded","true")}
+function hidePop(){if(popFor>=0&&$("ty"+popFor))$("ty"+popFor).setAttribute("aria-expanded","false");pop.hidden=true;popFor=-1}
+function mark(){[...pop.children].forEach((li,j)=>li.toggleAttribute("aria-selected",j===act));pop.children[act]?.scrollIntoView({block:"nearest"})}
+function pick(i,t){S.lines[i].type=t.id;hidePop();renderLines();renderSheet();save();$("it"+i)?.focus()}
+$("lines").addEventListener("focusin",e=>{if(e.target.dataset.k==="type"){e.target.select();showPop(+e.target.closest(".line").dataset.i,"")}});
+$("lines").addEventListener("focusout",e=>{if(e.target.dataset.k==="type")setTimeout(()=>{if(!pop.contains(document.activeElement)){const i=+e.target.closest(".line")?.dataset.i;const t=TM[S.lines[i]?.type];if(e.target.isConnected&&document.activeElement!==e.target)e.target.value=t?tLabel(t):"";if(popFor===i)hidePop()}},150)});
+$("lines").addEventListener("keydown",e=>{if(e.target.dataset.k!=="type"||pop.hidden)return;
+  if(e.key==="ArrowDown"){e.preventDefault();act=Math.min(act+1,hits.length-1);mark()}
+  else if(e.key==="ArrowUp"){e.preventDefault();act=Math.max(act-1,0);mark()}
+  else if(e.key==="Enter"){e.preventDefault();if(hits[act])pick(popFor,hits[act])}
+  else if(e.key==="Escape"){e.preventDefault();hidePop()}});
+pop.addEventListener("mousedown",e=>{const li=e.target.closest("li[data-j]");if(!li)return;e.preventDefault();pick(popFor,hits[+li.dataset.j])});
+$("lines").addEventListener("input",e=>{
+  const k=e.target.dataset.k;if(!k)return;const i=+e.target.closest(".line").dataset.i,l=S.lines[i];e.target.classList.remove("bad");
+  if(k==="type"){showPop(i,e.target.value);return}
+  if(k==="amt"){const raw=e.target.value.replace(/[^\d]/g,"");l.amt=raw===""?"":+raw;e.target.value=raw===""?"":won(raw)}else l[k]=e.target.value;
+  if(k==="item"&&!l.prefixTouched){l.prefix=(l.item||"").trim().charAt(0);$("px"+i).value=l.prefix}
+  if(k==="prefix")l.prefixTouched=true;if(k==="mode")renderLines();
+  renderSheet();save()});
+$("lines").addEventListener("click",e=>{const d=e.target.dataset.del;if(d==null)return;S.lines.splice(+d,1);rowx={};all()});
+$("addLine").onclick=()=>{S.lines.push(newLine(S.lines[S.lines.length-1]));renderLines();renderSheet();save();$("ty"+(S.lines.length-1)).focus()};
+$("fname").addEventListener("input",e=>{fnameTouched=!!e.target.value;S.fname=e.target.value;save()});
+$("reset").onclick=()=>{const b=$("reset");if(b.dataset.arm!=="1"){b.dataset.arm="1";b.textContent="한 번 더 누르면 비웁니다";setTimeout(()=>{b.dataset.arm="";b.textContent="새 보고서"},3000);return}
+  b.dataset.arm="";b.textContent="새 보고서";S=blank();rowx={};fnameTouched=false;fillCommon();all();m("msg","새 보고서를 시작했습니다.","ok")};
+$("sheet").addEventListener("change",e=>{const t=e.target;if(t.dataset.lb!=null){rowx[t.dataset.lb]={...rowx[t.dataset.lb],label:t.value};save()}});
+$("sheet").addEventListener("input",e=>{const t=e.target;if(t.dataset.nt!=null){rowx[t.dataset.nt]={...rowx[t.dataset.nt],note:t.value};save()}});
+function validate(){
+  let bad=[];["ym","date","author","dept"].forEach(k=>{if(!String(S.c[k]??"").trim()){$(k).classList.add("bad");bad.push($(k).previousElementSibling.firstChild.textContent.trim())}});
+  S.lines.forEach((l,i)=>{const n=i+1,f=(id,t)=>{$(id).classList.add("bad");bad.push(`${n}번 ${t}`)};
+    if(!TM[l.type])f("ty"+i,"자산유형");if(!l.item.trim())f("it"+i,"품목명");if(!(+l.qty>0))f("q"+i,"수량");if(!(+l.amt>0))f("am"+i,"금액");if(!l.acq)f("aq"+i,"취득일");if(!String(l.mgr||"").trim())f("mg"+i,"관리자")});
+  return bad}
+function dupBlock(){const R=rows(),D=dupCodes(R);paintDup(D,R);if(!D.size)return false;
+  m("msg","자산코드가 기존 자산과 겹쳐 등록할 수 없습니다: "+[...D.keys()].slice(0,5).join(", ")+(D.size>5?` 외 ${D.size-5}건`:"")+". 해당 자산의 코드순번을 바꾸거나 비워 주세요.","err");document.querySelector("#lines input.bad[data-k=start]")?.focus();return true}
+
+// ---------- 관리자: 자산유형 ----------
+let tEdit={},tArm=null;
+function renderTypes(){if($("v-types").hidden)return;if($("tBody").contains(document.activeElement))return;
+  const q=$("tq").value.trim().toLowerCase();
+  const list=TYPES.filter(t=>!q||`${t.name} ${t.acct} ${t.kw||""} ${t.acctCd||""} ${t.acctNm||""}`.toLowerCase().includes(q));
+  $("tBody").innerHTML=list.length?list.map(t=>{const e=tEdit[t.id]||t;return `<tr data-id="${esc(t.id)}"${tEdit[t.id]?' class="dirty"':""}>
+    <td><input data-f="name" value="${esc(e.name)}" aria-label="이름"></td><td><input data-f="acct" value="${esc(e.acct)}" aria-label="감가상각계정"></td>
+    <td><input data-f="years" type="number" min="0" max="60" value="${esc(e.years)}" aria-label="상각 년수"></td><td><input data-f="acctCd" inputmode="numeric" value="${esc(e.acctCd||"")}" aria-label="ERP 자산계정코드"${e.acctNm?` title="${esc(e.acctNm)}"`:""}></td><td><input data-f="kw" value="${esc(e.kw||"")}" aria-label="검색어"></td>
+    <td><div class="btns"><button class="sm pri" data-a="save"${tEdit[t.id]?"":" disabled"}>저장</button><button class="sm" data-a="del">${tArm===t.id?"정말 삭제":"삭제"}</button></div></td></tr>`}).join("")
+    :`<tr><td colspan="6" class="empty">${TYPES.length?"찾는 자산유형이 없습니다.":"등록된 자산유형이 없습니다. 위에서 추가해 주세요."}</td></tr>`}
+$("tq").addEventListener("input",renderTypes);
+$("tBody").addEventListener("input",e=>{const tr=e.target.closest("tr[data-id]");if(!tr)return;const id=tr.dataset.id;tEdit[id]={...(tEdit[id]||TM[id]),[e.target.dataset.f]:e.target.value};tr.classList.add("dirty");tr.querySelector('[data-a="save"]').disabled=false});
+$("tBody").addEventListener("focusout",()=>setTimeout(()=>{if(!$("tBody").contains(document.activeElement))renderTypes()},0));
+function checkType(x){const y=Number(x.years);if(!String(x.name||"").trim())return "이름을 넣어 주세요.";if(!Number.isInteger(y)||y<0||y>60)return "상각 년수는 0~60 사이 정수입니다.";if(y>0&&!String(x.acct||"").trim())return "감가상각계정을 넣어 주세요.";return ""}
+$("tBody").addEventListener("click",async e=>{const b=e.target.closest("button[data-a]");if(!b)return;const id=b.closest("tr").dataset.id;
+  if(b.dataset.a==="save"){const x=tEdit[id];const er=checkType(x);if(er)return m("msg",er,"err");
+    try{b.disabled=true;await db.doc("types/"+id).update({name:x.name.trim(),acct:String(x.acct||"").trim(),years:Number(x.years),kw:String(x.kw||"").trim(),acctCd:String(x.acctCd||"").replace(/\D/g,"")});delete tEdit[id];m("msg","저장했습니다.","ok");renderTypes()}catch(err){b.disabled=false;m("msg","저장하지 못했습니다: "+(err?.message||err),"err")}}
+  if(b.dataset.a==="del"){if(tArm!==id){tArm=id;renderTypes();setTimeout(()=>{if(tArm===id){tArm=null;renderTypes()}},3000);return}
+    tArm=null;try{await db.doc("types/"+id).delete();delete tEdit[id];m("msg","삭제했습니다.","ok")}catch(err){m("msg","삭제하지 못했습니다: "+(err?.message||err),"err")}}});
+$("nAdd").onclick=async()=>{const x={name:$("nName").value,acct:$("nAcct").value,years:$("nYrs").value===""?NaN:$("nYrs").value,kw:$("nKw").value,acctCd:$("nCd").value.replace(/\D/g,"")};const er=checkType(x);if(er)return m("msg",er,"err");
+  const id="t"+Date.now().toString(36);const ord=Math.max(0,...TYPES.map(t=>+t.ord||0))+1;
+  try{await db.doc("types/"+id).set({name:x.name.trim(),acct:x.acct.trim(),years:Number(x.years),kw:x.kw.trim(),acctCd:x.acctCd,ord});["nName","nAcct","nYrs","nKw","nCd"].forEach(k=>$(k).value="");m("msg","자산유형을 추가했습니다.","ok")}catch(err){m("msg","추가하지 못했습니다: "+(err?.message||err),"err")}};
+
+// ---------- 관리자: 계정 ----------
+const admins=()=>Object.values(ACC).filter(a=>a.role==="admin"&&a.status==="active");
+function renderUsers(){if($("v-users").hidden)return;if($("uBody").contains(document.activeElement)&&document.activeElement.tagName==="SELECT")return;
+  const list=Object.values(ACC).sort((a,b)=>String(a.created).localeCompare(String(b.created)));
+  $("uCount").textContent=`전체 ${list.length}명 · 관리자 ${list.filter(a=>a.role==="admin").length}명`;
+  $("uBody").innerHTML=list.map(a=>{const self=a.id===me;return `<tr data-id="${esc(a.id)}"><td class="nw"><b>${esc(a.id)}</b>${self?' <span class="me">(나)</span>':""}</td><td>${esc(a.name)}</td>
+    <td><select data-a="role" aria-label="${esc(a.id)} 역할"><option value="user"${a.role!=="admin"?" selected":""}>사용자</option><option value="admin"${a.role==="admin"?" selected":""}>관리자</option></select></td>
+    <td><select data-a="status" aria-label="${esc(a.id)} 상태"${self?" disabled":""}><option value="active"${a.status==="active"?" selected":""}>사용</option><option value="disabled"${a.status!=="active"?" selected":""}>사용 중지</option></select></td>
+    <td class="nw">${esc(fmtD(a.created))}</td><td class="nw">${esc(fmtD(a.lastLogin))}</td>
+    <td><div class="btns"><button class="sm" data-a="reset">비밀번호 초기화</button><button class="sm" data-a="del"${self?" disabled":""}>${uArm===a.id?"정말 삭제":"삭제"}</button></div></td></tr>`}).join("")}
+let uArm=null;
+$("uBody").addEventListener("change",async e=>{const s=e.target.closest("select[data-a]");if(!s)return;const id=s.closest("tr").dataset.id,a=ACC[id];
+  if(s.dataset.a==="role"&&a.role==="admin"&&s.value!=="admin"&&admins().length<=1){s.value="admin";return m("uMsg","관리자는 한 명 이상 있어야 합니다.","err")}
+  try{await db.doc("accounts/"+id).update({[s.dataset.a]:s.value});m("uMsg",`${id}: ${s.dataset.a==="role"?(s.value==="admin"?"관리자로":"사용자로"):(s.value==="active"?"사용으로":"사용 중지로")} 바꿨습니다.`,"ok")}
+  catch(err){m("uMsg","바꾸지 못했습니다: "+(err?.message||err),"err");renderUsers()}});
+$("uBody").addEventListener("click",async e=>{const b=e.target.closest("button[data-a]");if(!b)return;const id=b.closest("tr").dataset.id;
+  if(b.dataset.a==="reset"){const t=tempPw(),salt=newSalt();try{await db.doc("accounts/"+id).update({salt,hash:await hashPw(t,salt),mustChange:true});
+    const x=$("uMsg");x.className="msg ok";x.textContent="";x.append(`${id}의 임시 비밀번호: `);const c=document.createElement("span");c.className="temp";c.textContent=t;x.append(c," (이 화면에서만 보입니다. 본인에게 전달해 주세요.)")}
+    catch(err){m("uMsg","초기화하지 못했습니다: "+(err?.message||err),"err")}}
+  if(b.dataset.a==="del"){if(ACC[id]?.role==="admin"&&admins().length<=1)return m("uMsg","마지막 관리자는 삭제할 수 없습니다.","err");
+    if(uArm!==id){uArm=id;renderUsers();setTimeout(()=>{if(uArm===id){uArm=null;renderUsers()}},3000);return}
+    uArm=null;try{await db.doc("accounts/"+id).delete();m("uMsg",`${id} 계정을 삭제했습니다.`,"ok")}catch(err){m("uMsg","삭제하지 못했습니다: "+(err?.message||err),"err")}}});
+
+// ---------- 엑셀 ----------
+const dt=s=>{const [y,mo,d]=s.split("-").map(Number);return new Date(Date.UTC(y,mo-1,d))};
+async function buildX(R,sheet,title){
+  const wb=new ExcelJS.Workbook();
+  const ws=wb.addWorksheet(sheet,{views:[{zoomScale:70}],pageSetup:{paperSize:9,orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0}});
+  const W={A:5,B:6,C:13.5,D:12,E:15,F:31.75,G:17.375,H:13,I:24.125,J:10,K:14.625,L:13,M:11,N:12,O:11,P:30};
+  Object.entries(W).forEach(([k,v])=>ws.getColumn(k).width=v);
+  const font={name:"맑은 고딕",size:11},thin={style:"thin",color:{argb:"FF000000"}},bd={top:thin,left:thin,bottom:thin,right:thin},mid={horizontal:"center",vertical:"middle",wrapText:true};
+  ws.mergeCells("B1:P1");const t=ws.getCell("B1");t.value=title;t.font={name:"HY헤드라인M",size:22,color:{argb:"FFFFFFFF"}};t.alignment={horizontal:"center",vertical:"middle"};t.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF2A353B"}};
+  ws.getRow(1).height=39;ws.getRow(3).height=21;ws.getRow(4).height=21;
+  const H3={B:"No.",C:"작성일",D:"작성/검수",E:"자산 정보",L:"사용 정보",O:"등록 증빙",P:"비고"};
+  const H4={E:"유형자산 종류",F:"자산명",G:"자산코드",H:"취득일",I:"감가상각계정",J:"상각 년수",K:"취득가액",L:"소속",M:"관리자",N:"용도",O:"라벨부착"};
+  "BCDEFGHIJKLMNOP".split("").forEach(k=>[3,4].forEach(r=>{const x=ws.getCell(k+r);x.border=bd;x.font={...font,bold:true};x.alignment=mid;x.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFEEF0F2"}}}));
+  Object.entries(H3).forEach(([k,v])=>ws.getCell(k+"3").value=v);Object.entries(H4).forEach(([k,v])=>ws.getCell(k+"4").value=v);
+  ["B3:B4","C3:C4","D3:D4","E3:K3","L3:N3","P3:P4"].forEach(x=>ws.mergeCells(x));
+  R.forEach((r,i)=>{const n=5+i,row=ws.getRow(n);
+    const vals={B:r.no,C:r.date?dt(r.date):null,D:r.author,E:kindOf(r),F:r.name,G:r.code,H:r.acq?dt(r.acq):null,I:r.acct,J:r.yrs,K:+r.amt,L:r.dept,M:r.mgr,N:r.use||"-",O:r.label,P:r.note||null};
+    Object.entries(vals).forEach(([k,v])=>{const x=row.getCell(k);x.value=v;x.border=bd;x.font=font;x.alignment=mid});
+    row.getCell("C").numFmt=row.getCell("H").numFmt="yyyy-mm-dd";row.getCell("K").numFmt='_-* #,##0_-;\\-* #,##0_-;_-* "-"_-;_-@_-';row.height=30});
+  if(R.length){const n=5+R.length,row=ws.getRow(n);ws.mergeCells(`B${n}:J${n}`);row.getCell("B").value="합계";row.getCell("K").value={formula:`SUM(K5:K${n-1})`,result:R.reduce((s,r)=>s+(+r.amt||0),0)};
+    "BCDEFGHIJKLMNOP".split("").forEach(k=>{const x=row.getCell(k);x.border=bd;x.font={...font,bold:true};x.alignment=mid;x.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFF3F3F3"}}});row.getCell("K").numFmt='_-* #,##0_-;\\-* #,##0_-;_-* "-"_-;_-@_-';row.height=24}
+  return wb.xlsx.writeBuffer();
+}
+async function build(){S.c.author=myName();const c=S.c,ym=c.ym||c.date.slice(0,7);return buildX(rows().map(r=>({...r,date:c.date,author:c.author,dept:c.dept})),`${ym.slice(2,4)}.${ym.slice(5,7)}`,ymTitle(ym)+RTITLE)}
+async function saveXlsx(buf,name){name=name.replace(/[\\/:*?"<>|]/g,"_");
+  if(!window.ExcelJS)return m("msg","엑셀 모듈을 아직 불러오는 중입니다. 잠시 후 다시 눌러 주세요.","err");
+  try{if(dlNs){await dlNs.save({filename:name,data:new Blob([buf])});m("msg",name+" 저장 완료","ok")}
+    else{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);m("msg",name+" 내려받기를 시작했습니다.","ok")}
+  }catch(err){const code=err?.code;m("msg",code==="declined"?"저장을 취소했습니다.":code==="rate_limited"?"이미 저장 창이 열려 있습니다. 잠시 후 다시 시도해 주세요.":code==="host_unavailable"?"이 앱에서는 파일 저장이 안 됩니다. 브라우저나 PC에서 열어 주세요.":"파일을 만들지 못했습니다: "+(err?.message||err),"err")}}
+let dlNs=null;
+$("dl2").onclick=()=>$("dl").click();
+$("dl").onclick=async()=>{
+  const bad=validate();if(bad.length)return m("msg","빠진 값: "+bad.join(", "),"err");
+  if(!window.ExcelJS)return m("msg","엑셀 모듈을 아직 불러오는 중입니다. 잠시 후 다시 눌러 주세요.","err");
+  try{await saveXlsx(await build(),($("fname").value||defName()).trim()+".xlsx")}catch(err){m("msg","파일을 만들지 못했습니다: "+(err?.message||err),"err")}
+};
+// ---------- 임시저장 (본인만) ----------
+let dbSaved="",dirty=false;
+function paintSave(){$("saveSt").textContent=dbSaved?`임시저장 ${fmtD(dbSaved)}${dirty?" · 이후 바뀐 내용 있음":""}`:(dirty?"임시저장 안 됨":"");$("saveSt").classList.toggle("warn",dirty)}
+async function pullDraft(){try{const s=await db.doc("drafts/"+me).get();if(!s.exists){dbSaved="";paintSave();return}
+  const d=s.data();if(d.savedAt&&d.savedAt>(S.dbSavedAt||"")&&d.S){S=norm(JSON.parse(JSON.stringify(d.S)));S.dbSavedAt=d.savedAt;rowx=S.rowx||{};fnameTouched=!!S.fname;fillCommon();all();m("msg","임시저장한 보고서를 불러왔습니다.","ok")}
+  dbSaved=d.savedAt||"";dirty=false;paintSave()}catch(e){}}
+$("bSave").onclick=async()=>{const at=new Date().toISOString();S.rowx=rowx;S.dbSavedAt=at;
+  try{$("bSave").disabled=true;await db.doc("drafts/"+me).set({owner:me,savedAt:at,S:JSON.parse(JSON.stringify(S))});dbSaved=at;dirty=false;save(true);paintSave();m("msg","임시저장했습니다. 이 보고서는 본인만 볼 수 있습니다.","ok")}
+  catch(err){m("msg","임시저장하지 못했습니다: "+(err?.message||err),"err")}finally{$("bSave").disabled=false}};
+
+// ---------- 분개장 불러오기 ----------
+const XLSX_URL="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+let xlsxP=null;
+function loadXLSX(){if(window.XLSX)return Promise.resolve(window.XLSX);if(!xlsxP)xlsxP=new Promise((ok,no)=>{const sc=document.createElement("script");sc.src=XLSX_URL;sc.onload=()=>ok(window.XLSX);sc.onerror=()=>{xlsxP=null;no(new Error("엑셀 읽기 도구를 불러오지 못했습니다"))};document.head.appendChild(sc)});return xlsxP}
+const numOf=v=>{if(typeof v==="number")return v;const t=String(v??"").replace(/[,\s원₩]/g,"");if(!t)return 0;const neg=/^\(.*\)$/.test(t)||t.startsWith("-");const n=parseFloat(t.replace(/[()\-]/g,""));return isNaN(n)?0:(neg?-n:n)};
+function dateOf(v,fallYear){if(v==null||v==="")return "";if(v instanceof Date&&!isNaN(v))return `${v.getFullYear()}-${pad2(v.getMonth()+1)}-${pad2(v.getDate())}`;
+  if(typeof v==="number"&&v>20000&&v<80000&&window.XLSX){const d=XLSX.SSF.parse_date_code(v);if(d)return `${d.y}-${pad2(d.m)}-${pad2(d.d)}`}
+  const t=String(v).trim();let m=t.match(/(\d{4})\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})/);if(m)return `${m[1]}-${pad2(m[2])}-${pad2(m[3])}`;
+  m=t.match(/^(\d{4})(\d{2})(\d{2})$/);if(m)return `${m[1]}-${m[2]}-${m[3]}`;m=t.match(/^(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})/);if(m&&fallYear)return `${fallYear}-${pad2(m[1])}-${pad2(m[2])}`;return ""}
+function guessCls(s){s=String(s||"");if(/제조|생산|공장|품질/.test(s))return "제조";if(/연구|개발|R&D|연구소|기술/.test(s))return "경상";if(/\bA\/?S\b|서비스|CS/i.test(s))return "AS";if(/판관|관리|영업|경영|인사|재무|총무|회계|마케팅/.test(s))return "판관";return ""}
+function pickCol(h,re,not){return h.findIndex(x=>re.test(x)&&!(not&&not.test(x)))}
+function guessEnc(buf){try{new TextDecoder("utf-8",{fatal:true}).decode(buf);return "utf-8"}catch(e){return "euc-kr"}}
+// ERP 계정명 → 자산유형 묶음(이름에서 "/구분" 앞부분). 한 번 고른 연결은 acctmap에 저장해 다음부터 자동.
+let ACCTMAP={};
+const FA_NOT=/감가상각|누계|처분|손상|평가|수선|임차|임대|리스|보험|미지급|선급|보증금|이자|부가세|대급금|예수|예금|현금|외상|가지급|가수|미수|비용$|수수료|소모품/;
+const ERP_ALIAS={"컴퓨터":"컴퓨터HW","전산기기":"컴퓨터HW","전산비품":"컴퓨터HW","하드웨어":"컴퓨터HW","차량":"차량운반구","특허":"특허권","실용신안":"실용신안권","상표":"상표권","의장":"의장권","디자인":"의장권","소프트웨어":"소프트웨어","개발비":"개발비","금형":"공구와기구-몰드","몰드":"공구와기구-몰드","프레스":"공구와기구-프레스","공구":"공구와기구-일반","단말기":"기타유형자산-단말기","부속설비":"건물부속설비"};
+const tGroup=t=>String(t.name||"").split("/")[0].trim();
+const tCls=t=>{const n=String(t.name||"");return n.includes("/")?n.split("/").pop().trim():""};
+const amKey=(code,name)=>String(code||"").replace(/\D/g,"")||("n_"+String(name||"").replace(/[^\w가-힣]/g,""));
+const normN=x=>String(x||"").replace(/[\s()\-·]/g,"").toUpperCase();
+function matchGroup(name,code){const groups=[...new Set(TYPES.map(tGroup))];const cd=String(code||"").replace(/\D/g,"");
+  if(cd){const t=TYPES.find(t=>String(t.acctCd||"")===cd);if(t)return {g:tGroup(t),how:"code"}}
+  const mk=ACCTMAP[amKey(code,name)];if(mk&&groups.includes(mk.group))return {g:mk.group,how:"saved"};
+  const n=String(name||"").replace(/\s+/g,"");if(!n||FA_NOT.test(n))return null;
+  {const t=TYPES.find(t=>t.acctNm&&normN(t.acctNm)===normN(n));if(t)return {g:tGroup(t),how:"name"}}
+  if(groups.includes(n))return {g:n,how:"auto"};
+  const paren=(n.match(/\(([^)]+)\)/)||[])[1]||"",base=n.replace(/\(.*$/,"");
+  for(const [k,v] of Object.entries(ERP_ALIAS))if(base.includes(k)&&groups.includes(v))return {g:v,how:"auto"};
+  let best=null,score=0;groups.forEach(g=>{const gb=g.replace(/\(.*$/,""),gp=(g.match(/\(([^)]+)\)/)||[])[1]||"";const accts=TYPES.filter(t=>tGroup(t)===g).map(t=>(String(t.acct).match(/\(([^)]+)\)/)||[])[1]||"");
+    let sc=0;if(base&&(base===gb||base.includes(gb)||gb.includes(base)))sc+=2;if(paren&&!/^(일반|기타)$/.test(paren)&&(paren===gp||accts.includes(paren)))sc+=3;if(paren&&paren===gp&&sc>=2)sc+=2;if(sc>score){score=sc;best=g}});
+  return score>=2?{g:best,how:"auto"}:null}
+function typeFor(g,cls){const c=TYPES.filter(t=>tGroup(t)===g);if(c.length===1)return c[0].id;return (c.find(t=>tCls(t)===cls)||{}).id||""}
+function parseJournal(aoa){let hr=-1,h=[];
+  for(let r=0;r<Math.min(aoa.length,40);r++){const row=(aoa[r]||[]).map(x=>String(x??"").replace(/\s+/g,""));if(row.some(x=>/계정/.test(x)&&!/코드/.test(x))&&row.some(x=>/차변|금액/.test(x))){hr=r;h=row;break}}
+  let cA,cC,cD=-1,cSide=-1,cAmt=-1,cQ=-1,cDate=-1;
+  if(hr<0){hr=0;cA=1;cAmt=6;cC=-1}  // 머리글이 없으면 B열=계정명, G열=금액
+  else{cA=pickCol(h,/차변.*(계정|과목)|(계정|과목).*차변/);if(cA<0)cA=pickCol(h,/계정명|계정과목|과목명/);if(cA<0)cA=pickCol(h,/계정|과목/,/코드|대변/);
+    cC=pickCol(h,/계정코드|과목코드/);cD=pickCol(h,/차변/,/계정|과목/);cSide=pickCol(h,/^차대$|^구분$|차\/대|대차/);if(cD<0)cAmt=pickCol(h,/금액/);
+    cQ=pickCol(h,/수량/);cDate=pickCol(h,/일자|날짜|전표일|회계일/)}
+  if(cA<0||(cD<0&&cAmt<0))return {err:"계정명 열이나 금액 열을 찾지 못했습니다."};
+  const fy=(S.c.ym||today()).slice(0,4);const out=[];let total=0,lastDate="";
+  for(let r=hr+1;r<aoa.length;r++){const row=aoa[r]||[];const name=String(row[cA]??"").trim();if(!name||/합계|소계|누계|월계/.test(name.replace(/\s/g,"")))continue;total++;
+    const sd=cSide>=0?String(row[cSide]??"").trim():"";if(cSide>=0&&/대/.test(sd)&&!/차/.test(sd))continue;
+    const amt=Math.round(cD>=0?numOf(row[cD]):numOf(row[cAmt]));if(!(amt>0))continue;
+    const d=cDate>=0?dateOf(row[cDate],fy):"";if(d)lastDate=d;const code=cC>=0?String(row[cC]??"").trim():"";
+    if(FA_NOT.test(name.replace(/\s+/g,"")))continue;
+    const m=matchGroup(name,code);out.push({name,code,amt,qty:cQ>=0&&numOf(row[cQ])>0?Math.round(numOf(row[cQ])):1,date:d||lastDate,g:m?.g||"",how:m?.how||""})}
+  return {rows:out,total}}
+let JRAW=[],JR=[],JINFO=null,JCLS="",JMERGE=false;
+function buildJR(){const keep={};JR.forEach(r=>{keep[r.key]=r});const L=[];const idx={};
+  JRAW.forEach(x=>{const key=JMERGE?`${amKey(x.code,x.name)}|${x.amt}|${x.date}`:`${L.length}`;
+    if(JMERGE&&idx[key]!=null){L[idx[key]].qty+=x.qty;L[idx[key]].n++;return}idx[key]=L.length;
+    const old=keep[key];L.push({key,name:x.name,code:x.code,unit:x.amt,qty:x.qty,n:1,date:x.date,g:x.g,how:x.how,on:old?old.on:!!x.g,type:old?old.type:(x.g?typeFor(x.g,JCLS):""),item:old?old.item:x.name})});JR=L}
+$("jOpen").onclick=()=>$("jFile").click();
+$("jFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+  const P=$("jPanel");P.hidden=false;P.innerHTML=`<div class="jh"><b>분개장 읽는 중…</b></div>`;
+  try{const X=await loadXLSX();const buf=await f.arrayBuffer();
+    const wb=/\.csv$/i.test(f.name)?X.read(new TextDecoder(guessEnc(buf)).decode(buf),{type:"string",cellDates:true}):X.read(buf,{type:"array",cellDates:true});
+    let res=null;for(const n of wb.SheetNames){const aoa=X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:""});const r=parseJournal(aoa);if(!r.err&&r.rows.length){res=r;break}if(!res||res.err)res=r}
+    if(res.err){JR=[];P.innerHTML=`<div class="jh"><b>분개장을 읽지 못했습니다</b><button class="sm" data-jx="close">닫기</button></div><p class="jnote msg err">${esc(res.err)}</p>`;return}
+    JCLS=guessCls(S.c.dept||"");JRAW=res.rows;JR=[];JINFO={name:f.name,total:res.total};buildJR();renderJ()}
+  catch(err){P.innerHTML=`<div class="jh"><b>분개장을 읽지 못했습니다</b><button class="sm" data-jx="close">닫기</button></div><p class="jnote msg err">${esc(err?.message||err)}</p>`}};
+function jSum(){const on=JR.filter(r=>r.on);const byG={};on.forEach(r=>{const t=TM[r.type];const k=t?t.name:(r.g||r.name);const x=byG[k]||(byG[k]={n:0,a:0});x.n+=r.qty;x.a+=r.unit*r.qty});return {on,byG,q:on.reduce((s,r)=>s+r.qty,0),a:on.reduce((s,r)=>s+r.unit*r.qty,0)}}
+function jHead(){const {on,byG,q,a}=jSum();const asset=JR.filter(r=>r.g).length;return `<div class="jh"><div><b>분개장에서 유형자산 ${JRAW.filter(r=>r.g).length}줄을 찾았습니다</b><div style="font-size:13px;color:var(--mute)">${esc(JINFO.name)} · 전체 ${JINFO.total}줄 중 대변, 부가세 등은 뺐습니다${JR.length>asset?` · 자산 계정인지 모르는 ${JR.length-asset}줄은 체크를 풀어 두었습니다`:""}</div></div><button class="sm" data-jx="close">닫기</button></div>
+  <div class="jsum"><span class="tag" style="font-weight:700">넣을 자산 ${q}개 · ${won(a)}원</span>${Object.entries(byG).map(([g,x])=>`<span class="tag">${esc(g)} ${x.n}개 · ${won(x.a)}원</span>`).join("")}</div>`}
+function renderJ(){const P=$("jPanel");P.hidden=false;
+  if(!JR.length){P.innerHTML=`<div class="jh"><b>넣을 줄이 없습니다</b><button class="sm" data-jx="close">닫기</button></div><p class="jnote hint">차변 금액이 있는 자산 계정 줄을 찾지 못했습니다.</p>`;return}
+  P.innerHTML=`<div id="jHd">${jHead()}</div>
+  <div class="jopt"><div class="f"><label for="jCls">구분 (모든 줄에 적용)</label><select id="jCls"><option value="">선택</option>${CLS.map(c=>`<option${c===JCLS?" selected":""}>${c}</option>`).join("")}</select></div>
+    <p class="hint" style="margin:0">분개장에는 판관·경상·제조·AS 구분이 없어서 소속(${esc(S.c.dept||"미입력")})으로 미리 골랐습니다. 줄마다 바꿀 수도 있습니다.</p></div>
+  <div class="scroll"><table class="lt"><thead><tr><th class="c"><input type="checkbox" id="jAll" aria-label="모두 선택"${JR.every(r=>r.on)?" checked":""}></th><th>계정명</th><th class="c">No.</th><th class="r">금액</th><th>자산유형</th></tr></thead>
+  <tbody>${JR.map((r,i)=>{const list=r.g?TYPES.filter(t=>tGroup(t)===r.g):TYPES;
+    return `<tr data-j="${i}"${r.on?"":' class="off"'}><td class="c"><input type="checkbox" data-jk="on"${r.on?" checked":""} aria-label="${i+1}번 넣기"></td><td class="nw">${esc(r.name)}${r.code?` <span class="me">${esc(r.code)}</span>`:""}${r.how==="code"?` <span class="me">· 계정코드 일치</span>`:r.how==="saved"?` <span class="me">· 저장된 연결</span>`:""}</td><td class="c">${i+1}</td><td class="n">${won(r.unit*r.qty)}</td>
+    <td><select data-jk="type" aria-label="${i+1}번 자산유형"${!r.type&&r.on?' class="bad"':""}><option value="">${r.g?esc(r.g)+" — 구분 선택":"자산유형 선택"}</option>${list.map(t=>`<option value="${esc(t.id)}"${t.id===r.type?" selected":""}>${esc(t.name)}</option>`).join("")}</select></td></tr>`}).join("")}</tbody></table></div>
+  <div class="jf"><button class="sm" data-jx="close">취소</button><button class="sm pri" data-jx="add" id="jAdd">선택한 ${jSum().on.length}줄 보고서에 넣기</button></div>`}
+function jRefresh(){const h=$("jHd");if(h)h.innerHTML=jHead();const b=$("jAdd");if(b)b.textContent=`선택한 ${jSum().q}개 보고서에 넣기`}
+$("jPanel").addEventListener("input",e=>{const t=e.target,tr=t.closest("tr[data-j]");if(!tr)return;const r=JR[+tr.dataset.j],k=t.dataset.jk;
+  if(k==="qty"){r.qty=Math.max(1,parseInt(t.value)||1);tr.querySelector("[data-tot]").textContent=won(r.unit*r.qty)}else if(k==="item")r.item=t.value;else if(k==="type"){r.type=t.value;t.classList.toggle("bad",!r.type&&r.on)}jRefresh()});
+$("jPanel").addEventListener("change",e=>{const t=e.target;if(t.id==="jAll"){JR.forEach(r=>r.on=t.checked);renderJ();return}
+  if(t.id==="jCls"){JCLS=t.value;JR.forEach(r=>{if(r.g)r.type=typeFor(r.g,JCLS)});renderJ();return}
+  if(t.id==="jMerge"){JMERGE=t.checked;JR=[];buildJR();renderJ();return}
+  const tr=t.closest("tr[data-j]");if(tr&&t.dataset.jk==="on"){const r=JR[+tr.dataset.j];r.on=t.checked;tr.classList.toggle("off",!t.checked);tr.querySelector("select").classList.toggle("bad",!r.type&&r.on);jRefresh()}});
+$("jPanel").addEventListener("click",async e=>{const b=e.target.closest("button[data-jx]");if(!b)return;
+  if(b.dataset.jx==="close"){$("jPanel").hidden=true;JR=[];JRAW=[];return}
+  const {on,q,a}=jSum();if(!on.length)return m("msg","넣을 줄을 하나 이상 골라 주세요.","err");
+  const miss=on.filter(r=>!r.type);if(miss.length){renderJ();return m("msg",`자산유형을 고르지 않은 줄이 ${miss.length}개 있습니다. 위의 ‘구분’을 고르거나 줄마다 자산유형을 골라 주세요.`,"err")}
+  const empty=l=>!l.type&&!String(l.item||"").trim()&&!(+l.amt>0);S.lines=S.lines.filter(l=>!empty(l));
+  on.forEach(r=>{for(let k=0;k<r.qty;k++){const prev=S.lines[S.lines.length-1];
+    S.lines.push({...newLine(prev),type:r.type,item:"",prefix:"",qty:1,mode:"total",amt:r.unit,acq:r.date||prev?.acq||S.c.date||today()})}});
+  if(!S.lines.length)S.lines=[newLine()];
+  // 고른 연결 기억: ERP 계정 → 자산유형 묶음
+  const saves={};on.forEach(r=>{const g=tGroup(TM[r.type]||{});const k=amKey(r.code,r.name);if(g&&ACCTMAP[k]?.group!==g)saves[k]={name:r.name,code:r.code||"",group:g,by:me,at:new Date().toISOString()}});
+  Object.entries(saves).forEach(([k,v])=>db.doc("acctmap/"+k).set(v).catch(()=>{}));
+  $("jPanel").hidden=true;JR=[];JRAW=[];renderLines();renderSheet();save();
+  m("msg",`분개장에서 자산 ${q}개(${won(a)}원)를 자산 1~${q}로 하나씩 넣었습니다. 품목·관리자를 채우고 취득일을 확인한 뒤 등록하세요.`,"ok");
+  document.querySelector("#lines .line")?.scrollIntoView({block:"start"})});
+
+// ---------- 등록 ----------
+function lockBlock(ym,who){const L=lockInfo(ym);if(!L.locked)return false;m("msg",`${mLabel(ym)}은 마감되었습니다(${L.why}${L.o?"":` · 기준일 ${L.dl}`}). ${who||"등록할 수 없습니다."} 관리자에게 월 마감 해제를 요청하세요.`,"err");return true}
+$("bClose").onclick=()=>{if(lockBlock(S.c.ym))return;const bad=validate();if(bad.length)return m("msg","등록하려면 빠진 값을 채워 주세요: "+bad.join(", "),"err");if(dupBlock())return;
+  paintClosePanel();$("closePanel").hidden=false;$("closePanel").scrollIntoView({block:"nearest"});$("cOk").focus()};
+function paintClosePanel(){const R=rows();$("cInfo").textContent=`${mLabel(S.c.ym)} · ${R.length}건 · 취득가액 ${won(R.reduce((s,r)=>s+r.amt,0))}원`}
+$("cCancel").onclick=()=>{$("closePanel").hidden=true};
+$("cOk").onclick=async()=>{const mo=S.c.ym;
+  const bad=validate();if(bad.length)return m("msg","빠진 값: "+bad.join(", "),"err");if(lockBlock(mo)||dupBlock()){$("closePanel").hidden=true;return}
+  S.c.author=myName();const c=S.c,R=rows();const id="c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const rec={month:mo,closedBy:me,closedByName:ACC[me]?.name||me,closedAt:new Date().toISOString(),fname:$("fname").value||defName(),
+    c:{ym:c.ym,date:c.date,author:c.author,dept:c.dept},
+    rows:R.map(r=>({no:r.no,name:r.name,code:r.code,acct:r.acct,yrs:r.yrs,amt:r.amt,acq:r.acq,mgr:r.mgr,use:r.use,label:r.label,note:r.note,type:r.typeName})),total:R.reduce((s,r)=>s+r.amt,0)};
+  try{$("cOk").disabled=true;await db.doc("closings/"+id).set(rec);db.doc("drafts/"+me).delete().catch(()=>{});
+    $("closePanel").hidden=true;S=blank();rowx={};fnameTouched=false;dbSaved="";dirty=false;fillCommon();all();paintSave();
+    cmSel=mo;view("close");m("msg",`${mLabel(mo)} 보고서로 등록했습니다. 아래에서 등록 내용을 확인할 수 있습니다.`,"ok")}
+  catch(err){m("msg","등록하지 못했습니다: "+(err?.message||err),"err")}finally{$("cOk").disabled=false}};
+
+// ---------- 월 마감 (관리자) ----------
+let LOCKCFG={rel:"next",day:15},LOCKS={},lkDirty=false;
+const pad2=n=>String(n).padStart(2,"0");
+const lastDay=(y,m)=>new Date(y,m,0).getDate();
+function autoDeadline(ym){let [y,mo]=ym.split("-").map(Number);if(LOCKCFG.rel!=="same"){mo++;if(mo>12){mo=1;y++}}const d=Math.min(Math.max(1,parseInt(LOCKCFG.day)||15),lastDay(y,mo));return `${y}-${pad2(mo)}-${pad2(d)}`}
+function lockInfo(ym){if(!/^\d{4}-\d{2}$/.test(ym||""))return {locked:false};const o=LOCKS[ym],dl=autoDeadline(ym);
+  if(o?.state==="locked")return {locked:true,why:"관리자 마감",dl,o};if(o?.state==="open")return {locked:false,why:"관리자가 다시 엶",dl,o};
+  const auto=today()>dl;return {locked:auto,why:auto?"자동 마감":"",dl}}
+function paintLock(){const x=$("lockNote");if(!x||!S)return;const ym=S.c.ym;if(!/^\d{4}-\d{2}$/.test(ym||"")){x.textContent="";return}const L=lockInfo(ym);
+  x.className="hint "+(L.locked?"lockno":"lockok");$("ym").classList.toggle("bad",L.locked);
+  x.textContent=L.locked?`${mLabel(ym)}은 마감되었습니다(${L.why}). 이 달로는 등록할 수 없습니다. 관리자에게 문의하세요.`:`${mLabel(ym)}은 ${L.o?"관리자가 다시 열어 둔 상태입니다":`${L.dl}까지 등록할 수 있습니다`}.`}
+function renderLock(){if($("v-lock").hidden||!isAdmin())return;
+  if(!lkDirty){$("lkDay").value=LOCKCFG.day;$("lkRel").value=LOCKCFG.rel}
+  const ex=today().slice(0,7);$("lkEx").textContent=`예: ${mLabel(ex)}은 ${autoDeadline(ex)}이 지나면 자동 마감됩니다.`;
+  const set=new Set([...CLOS.map(c=>c.month),...Object.keys(LOCKS)]);let [y,mo]=ex.split("-").map(Number);for(let i=0;i<12;i++){set.add(`${y}-${pad2(mo)}`);mo--;if(!mo){mo=12;y--}}
+  $("lkBody").innerHTML=[...set].filter(k=>/^\d{4}-\d{2}$/.test(k)).sort().reverse().map(k=>{const L=lockInfo(k),cs=CLOS.filter(c=>c.month===k),n=cs.reduce((s,c)=>s+c.rows.length,0),sum=cs.reduce((s,c)=>s+(+c.total||0),0);
+    return `<tr><td class="nw"><b>${esc(mLabel(k))}</b></td><td class="n">${cs.length}건</td><td class="n">${n}개</td><td class="n">${won(sum)}원</td><td class="nw">${esc(L.dl)}</td>
+    <td class="nw">${L.locked?`<span class="st-lock">마감</span>`:`<span class="st-open">열림</span>`} <span class="me">${esc(L.why||"")}${L.o?` · ${esc(L.o.byName||"")} ${esc(fmtD(L.o.at))}`:""}</span></td>
+    <td class="nw"><div class="btns">${L.locked?`<button class="sm" data-lk="open" data-m="${k}">다시 열기</button>`:`<button class="sm pri" data-lk="locked" data-m="${k}">지금 마감</button>`}${L.o?`<button class="sm" data-lk="auto" data-m="${k}">자동 기준으로</button>`:""}</div></td></tr>`}).join("")}
+$("lkBody").addEventListener("click",async e=>{const b=e.target.closest("button[data-lk]");if(!b||!isAdmin())return;const k=b.dataset.m,st=b.dataset.lk;
+  try{if(st==="auto")await db.doc("monthlocks/"+k).delete();else await db.doc("monthlocks/"+k).set({state:st,by:me,byName:ACC[me]?.name||me,at:new Date().toISOString()});
+    m("lkMsg",`${mLabel(k)}: ${st==="locked"?"마감했습니다":st==="open"?"다시 열었습니다":"자동 기준을 따르도록 되돌렸습니다"}.`,"ok")}catch(err){m("lkMsg","바꾸지 못했습니다: "+(err?.message||err),"err")}});
+$("lkSave").onclick=async()=>{if(!isAdmin())return;const d=parseInt($("lkDay").value);if(!(d>=1&&d<=31))return m("lkMsg","기준일은 1~31 사이로 넣어 주세요.","err");
+  try{await db.doc("settings/close").set({rel:$("lkRel").value,day:d,by:me,at:new Date().toISOString()});lkDirty=false;m("lkMsg","자동 마감 기준을 저장했습니다.","ok")}catch(err){m("lkMsg","저장하지 못했습니다: "+(err?.message||err),"err")}};
+$("lkRel").onchange=()=>{lkDirty=true;const ex=today().slice(0,7),keep=LOCKCFG;LOCKCFG={rel:$("lkRel").value,day:parseInt($("lkDay").value)||15};$("lkEx").textContent=`예: ${mLabel(ex)}은 ${autoDeadline(ex)}이 지나면 자동 마감됩니다. (저장 전 미리보기)`;LOCKCFG=keep};
+$("lkDay").oninput=$("lkRel").onchange;
+
+// ---------- 등록 내역 ----------
+let CLOS=[],cmSel="all",cArm=null,cmAsset="all",cmCls="all",cmAuth="all",cEdit=null;
+const CLS=["판관","경상","제조","AS"];
+const grpOf=r=>{const n=String(r.type||"").trim();if(n)return n.split("/")[0].replace(/\s*\(.*$/,"").trim()||n;const a=String(r.acct||"").match(/감가상각비\(([^)]+)\)/);return a?a[1]:"기타"};
+const clsOf=r=>{const n=String(r.type||"");const t=n.includes("/")?n.split("/").pop().trim():"";if(CLS.includes(t))return t;const a=String(r.acct||"").trim();
+  if(!a)return "-";if(/^\(제/.test(a))return "제조";if(/^\(경/.test(a))return "경상";if(/^\(AS\)/i.test(a))return "AS";return "판관"};
+const fitAC=r=>(cmAsset==="all"||grpOf(r)===cmAsset)&&(cmCls==="all"||clsOf(r)===cmCls);
+const fit=r=>fitAC(r)&&(cmAuth==="all"||String(r.author||"").trim()===cmAuth);
+const fLabel=()=>[cmAuth!=="all"?cmAuth:"",cmAsset!=="all"?cmAsset:"",cmCls!=="all"?cmCls:""].filter(Boolean).join("·");
+const flat=cl=>cl.rows.map(r=>({...r,date:cl.c.date,author:cl.c.author,dept:cl.c.dept,acq:r.acq??cl.c.acq,mgr:r.mgr??cl.c.mgr,use:r.use??cl.c.use??"-",ym:cl.c.ym||cl.month,month:cl.month,closedByName:cl.closedByName,cid:cl.id}));
+const mLabel=mo=>`${mo.slice(0,4)}년 ${+mo.slice(5,7)}월`;
+function renderClose(){if($("v-close").hidden)return;
+  const months=[...new Set([...CLOS.map(c=>c.month),...(cmSel!=="all"?[cmSel]:[])])].sort().reverse();
+  $("cmSel").innerHTML=`<option value="all">전체 (누적)</option>`+months.map(mo=>`<option value="${esc(mo)}">${esc(mLabel(mo))}</option>`).join("");$("cmSel").value=cmSel;
+  const sel=cmSel==="all"?CLOS:CLOS.filter(c=>c.month===cmSel);const RM=sel.flatMap(flat);
+  const auths=[...new Set(RM.map(r=>String(r.author||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ko"));if(cmAuth!=="all"&&!auths.includes(cmAuth))auths.push(cmAuth);
+  $("cmAuth").innerHTML=`<option value="all">전체 작성자 (${RM.length})</option>`+auths.map(a=>`<option value="${esc(a)}">${esc(a)} (${RM.filter(r=>String(r.author||"").trim()===a).length})</option>`).join("");$("cmAuth").value=cmAuth;
+  const R0=RM.filter(r=>cmAuth==="all"||String(r.author||"").trim()===cmAuth);
+  const groups=[...new Set(R0.map(grpOf))].sort((a,b)=>a.localeCompare(b,"ko"));if(cmAsset!=="all"&&!groups.includes(cmAsset))groups.push(cmAsset);
+  $("cmAsset").innerHTML=`<option value="all">전체 종류 (${R0.length})</option>`+groups.map(g=>`<option value="${esc(g)}">${esc(g)} (${R0.filter(r=>grpOf(r)===g).length})</option>`).join("");$("cmAsset").value=cmAsset;
+  const RA=R0.filter(r=>cmAsset==="all"||grpOf(r)===cmAsset);const hasNone=RA.some(r=>clsOf(r)==="-");
+  $("cmCls").innerHTML=[["all","전체",RA.length],...CLS.map(c=>[c,c,RA.filter(r=>clsOf(r)===c).length]),...(hasNone||cmCls==="-"?[["-","비상각",RA.filter(r=>clsOf(r)==="-").length]]:[])]
+    .map(([v,l,n])=>`<button type="button" data-cls="${esc(v)}" aria-pressed="${cmCls===v}">${esc(l)}<b>${n}</b></button>`).join("");
+  const R=R0.filter(fit);const sum=R.reduce((s,r)=>s+(+r.amt||0),0);const fl=fLabel();
+  const nRep=new Set(R.map(r=>r.cid)).size;
+  $("cmFigs").innerHTML=`<div class="stat"><span>${cmSel==="all"?"누적 등록 자산":mLabel(cmSel)+" 등록 자산"}${fl?` · ${esc(fl)}`:""}</span><b>${R.length}<small>건</small></b></div><div class="stat"><span>취득가액 합계</span><b>${won(sum)}<small>원</small></b></div><div class="stat"><span>등록 보고서</span><b>${fl?nRep:sel.length}<small>건</small></b></div>`;
+  $("cmDl").disabled=!R.length;
+  if(!CLOS.length){$("cmBody").innerHTML=`<p class="empty">아직 등록한 보고서가 없습니다. 보고서 작성 탭에서 등록하면 여기에 쌓입니다.</p>`;return}
+  if(!R.length){$("cmBody").innerHTML=`<p class="empty">조건에 맞는 자산이 없습니다. 작성자·자산·구분을 ‘전체’로 바꿔 보세요.</p>`;return}
+  if(cmSel==="all"){const L=[...R].sort((a,b)=>String(b.acq).localeCompare(String(a.acq))||String(a.code).localeCompare(String(b.code)));
+    $("cmBody").innerHTML=`<div class="tcard"><div class="scroll"><table class="lt cum"><thead><tr><th>취득일</th><th>작성 년월</th><th>유형자산 종류</th><th>자산명</th><th>자산코드</th><th>구분</th><th>감가상각계정</th><th class="c">년수</th><th class="r">취득가액</th><th>소속</th><th>관리자</th><th>작성자</th></tr></thead><tbody>${L.map(r=>`<tr><td class="nw">${esc(r.acq)}</td><td class="nw">${esc(mLabel(r.month))}</td><td class="nw">${esc(grpOf(r))}</td><td>${esc(r.name)}</td><td class="nw mono">${esc(r.code)}</td><td class="nw"><span class="tag">${esc(clsOf(r))}</span></td><td class="nw">${esc(r.acct)}</td><td class="c">${esc(r.yrs)}</td><td class="n">${won(+r.amt||0)}</td><td class="nw">${esc(r.dept)}</td><td class="nw">${esc(r.mgr)}</td><td class="nw">${esc(r.author)}</td></tr>`).join("")}</tbody><tfoot><tr><td colspan="8">합계 ${R.length}건</td><td class="n">${won(sum)}</td><td colspan="3"></td></tr></tfoot></table></div></div>`;return}
+  $("cmBody").innerHTML=[...sel].sort((a,b)=>String(a.closedAt).localeCompare(String(b.closedAt))).map(cl=>{
+    if(cEdit?.id===cl.id&&isAdmin())return editHtml(cl);
+    const all=flat(cl),rs=all.filter(fit);if(!rs.length)return "";const tot=rs.reduce((s,r)=>s+(+r.amt||0),0);
+    return `<article class="clos">
+    <div class="clos-h"><div class="ti"><b>${esc(ymTitle(cl.c.ym||cl.month)+RTITLE)}</b>
+      <div class="meta"><span>${esc(cl.c.dept)}</span><span>작성 ${esc(cl.c.author)} · ${esc(cl.c.date)}</span><span>등록 ${esc(cl.closedByName)} · ${esc(fmtD(cl.closedAt))}</span>${lockInfo(cl.month).locked?`<span class="st-lock">마감</span>`:""}${cl.editedAt?`<span class="edited">수정 ${esc(cl.editedByName||"")} · ${esc(fmtD(cl.editedAt))}</span>`:""}</div></div>
+      <div class="btns"><button class="sm" data-xl="${esc(cl.id)}">엑셀</button>${isAdmin()?(lockInfo(cl.month).locked?`<button class="sm" disabled title="마감된 월입니다. 월 마감 관리에서 다시 열면 고칠 수 있습니다.">수정</button><button class="sm" disabled>등록 취소</button>`:`<button class="sm" data-edit="${esc(cl.id)}"${cEdit?" disabled":""}>수정</button><button class="sm danger" data-cancel="${esc(cl.id)}">${cArm===cl.id?"정말 등록 취소":"등록 취소"}</button>`):""}</div></div>
+    <div class="scroll"><table class="lt"><thead><tr><th class="c">No.</th><th>유형자산 종류</th><th>자산명</th><th>자산코드</th><th>취득일</th><th>구분</th><th>감가상각계정</th><th class="c">년수</th><th class="r">취득가액</th><th>관리자</th><th>용도</th><th>라벨</th><th>비고</th></tr></thead>
+    <tbody>${rs.map(r=>`<tr><td class="c">${esc(r.no)}</td><td class="nw">${esc(grpOf(r))}</td><td>${esc(r.name)}</td><td class="nw mono">${esc(r.code)}</td><td class="nw">${esc(r.acq)}</td><td class="nw"><span class="tag">${esc(clsOf(r))}</span></td><td class="nw">${esc(r.acct)}</td><td class="c">${esc(r.yrs)}</td><td class="n">${won(+r.amt||0)}</td><td class="nw">${esc(r.mgr)}</td><td>${esc(r.use)}</td><td class="nw">${esc(r.label)}</td><td>${esc(r.note)}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td colspan="8">합계 ${fl?`${rs.length}건 (전체 ${all.length}건 중)`:`${all.length}건`}</td><td class="n">${won(tot)}</td><td colspan="4"></td></tr></tfoot></table></div></article>`}).join("")}
+$("cmSel").onchange=e=>{cmSel=e.target.value;renderClose()};
+$("cmAsset").onchange=e=>{cmAsset=e.target.value;renderClose()};
+$("cmAuth").onchange=e=>{cmAuth=e.target.value;renderClose()};
+$("cmCls").addEventListener("click",e=>{const b=e.target.closest("button[data-cls]");if(!b)return;cmCls=b.dataset.cls;renderClose()});
+// ---------- 마감 수정 (관리자만) ----------
+const EC=[["ym","보고서 작성 년월","month"],["date","작성일","date"],["author","작성/검수 (작성 계정)","ro"],["dept","소속","text"]];
+function typeOpts(name){const t=TYPES.find(x=>x.name===name);return (t?"":`<option value="" selected>${esc(name||"(유형 없음)")} (현재)</option>`)+TYPES.map(x=>`<option value="${esc(x.id)}"${t&&x.id===t.id?" selected":""}>${esc(x.name)}</option>`).join("")}
+function editHtml(cl){const E=cEdit,D=dupCodes(E.rows,cl.id);
+  return `<article class="clos editing" id="edArt"><div class="clos-h"><div class="ti"><b>등록 보고서 수정</b><div class="meta"><span>자산유형을 바꾸면 감가상각계정과 상각 년수는 유형에 정한 값으로 바뀝니다</span><span>자산코드는 다른 등록 자산과 겹칠 수 없습니다</span></div></div>
+  <div class="btns"><button class="sm pri" data-esave="1">저장</button><button class="sm" data-ecancel="1">취소</button></div></div>
+  <div class="edf">${EC.map(([k,l,t])=>`<div class="f"><label for="ec_${k}">${l}</label><input id="ec_${k}" ${t==="ro"?'readonly class="ro" tabindex="-1"':`type="${t}" data-ec="${k}"`} value="${esc(E.c[k])}"></div>`).join("")}</div>
+  <p class="msg err" id="edMsg" style="margin:0 16px"></p>
+  <div class="scroll"><table class="lt ed"><thead><tr><th class="c">No.</th><th>유형자산 종류</th><th>자산명</th><th>자산코드</th><th>자산유형</th><th>감가상각계정</th><th class="c">년수</th><th>취득일</th><th class="r">취득가액</th><th>관리자</th><th>용도</th><th>라벨</th><th>비고</th></tr></thead><tbody>${E.rows.map((r,i)=>`<tr><td class="c">${i+1}</td><td class="nw" data-kd>${esc(grpOf(r))}</td>
+  <td><input class="nm" data-er="${i}" data-k="name" value="${esc(r.name)}" aria-label="${i+1}번 자산명"></td>
+  <td><input class="cd" data-er="${i}" data-k="code" value="${esc(r.code)}" aria-label="${i+1}번 자산코드"${D.has(String(r.code).trim())?` class="bad" title="${esc(D.get(String(r.code).trim()))}"`:""}></td>
+  <td><select data-er="${i}" data-k="type" aria-label="${i+1}번 자산유형">${typeOpts(r.type)}</select></td>
+  <td class="nw" data-ac>${esc(r.acct)}</td><td class="c" data-yr>${esc(r.yrs)}</td>
+  <td><input type="date" data-er="${i}" data-k="acq" value="${esc(r.acq)}" aria-label="${i+1}번 취득일"></td>
+  <td><input class="amt" data-er="${i}" data-k="amt" inputmode="numeric" value="${esc(won(+r.amt||0))}" aria-label="${i+1}번 취득가액"></td>
+  <td><input class="sm2" data-er="${i}" data-k="mgr" value="${esc(r.mgr)}" aria-label="${i+1}번 관리자"></td>
+  <td><input class="sm2" data-er="${i}" data-k="use" value="${esc(r.use)}" aria-label="${i+1}번 용도"></td>
+  <td><select data-er="${i}" data-k="label" aria-label="${i+1}번 라벨부착">${["N/A","완료","미완료"].map(o=>`<option${o===r.label?" selected":""}>${o}</option>`).join("")}</select></td>
+  <td><input data-er="${i}" data-k="note" value="${esc(r.note)}" aria-label="${i+1}번 비고"></td></tr>`).join("")}</tbody>
+  <tfoot><tr><td colspan="8">합계</td><td class="n">${won(E.rows.reduce((s,r)=>s+(+r.amt||0),0))}</td><td colspan="4"></td></tr></tfoot></table></div></article>`}
+$("cmBody").addEventListener("input",e=>{if(!cEdit)return;const t=e.target;
+  if(t.dataset.ec){const k=t.dataset.ec;cEdit.c[k]=t.value;return}
+  if(t.dataset.er!=null&&t.tagName==="INPUT"){const r=cEdit.rows[+t.dataset.er],k=t.dataset.k;if(k==="amt")r.amt=Math.round(Number(t.value.replace(/[^\d]/g,""))||0);else r[k]=t.value}});
+$("cmBody").addEventListener("change",e=>{if(!cEdit)return;const t=e.target;if(t.dataset.er==null)return;const r=cEdit.rows[+t.dataset.er],k=t.dataset.k;
+  if(k==="label")r.label=t.value;
+  else if(k==="type"){const ty=TM[t.value];if(ty){r.type=ty.name;r.acct=acctOf(ty);r.yrs=yrsOf(ty)}const tr=t.closest("tr");tr.querySelector("[data-ac]").textContent=r.acct;tr.querySelector("[data-yr]").textContent=r.yrs;tr.querySelector("[data-kd]").textContent=grpOf(r)}
+  else if(k==="amt"){t.value=won(r.amt);renderEditTotal()}
+  else if(k==="code")markEditDup()});
+function markEditDup(){const D=dupCodes(cEdit.rows,cEdit.id);$("edArt")?.querySelectorAll('input[data-k=code]').forEach(x=>{const c=String(x.value).trim(),bad=D.has(c);x.classList.toggle("bad",bad);if(bad)x.title=D.get(c);else x.removeAttribute("title")})}
+function renderEditTotal(){const f=$("edArt")?.querySelector("tfoot td.n");if(f)f.textContent=won(cEdit.rows.reduce((s,r)=>s+(+r.amt||0),0))}
+async function saveEdit(){if(!cEdit||!isAdmin())return;const E=cEdit;const cl=CLOS.find(c=>c.id===E.id);if(!cl){cEdit=null;return renderClose()}
+  const err=[];if(!/^\d{4}-\d{2}$/.test(E.c.ym||""))err.push("보고서 작성 년월");
+  if(lockInfo(cl.month).locked||lockInfo(E.c.ym).locked){$("edMsg").textContent=`마감된 월에는 저장할 수 없습니다(${mLabel(lockInfo(cl.month).locked?cl.month:E.c.ym)}). 월 마감 관리에서 먼저 다시 열어 주세요.`;return}
+  ["date","dept"].forEach(k=>{if(!String(E.c[k]||"").trim())err.push(EC.find(x=>x[0]===k)[1])});
+  E.rows.forEach((r,i)=>{if(!String(r.name||"").trim())err.push(`${i+1}번 자산명`);if(!String(r.code||"").trim())err.push(`${i+1}번 자산코드`);if(!r.acq)err.push(`${i+1}번 취득일`);if(!String(r.mgr||"").trim())err.push(`${i+1}번 관리자`);if(!(+r.amt>0))err.push(`${i+1}번 취득가액`)});
+  if(err.length){$("edMsg").textContent="빠진 값: "+err.join(", ");return}
+  E.rows.forEach(r=>{r.code=String(r.code).trim();r.name=String(r.name).trim();r.use=String(r.use||"").trim()||"-"});
+  const D=dupCodes(E.rows,E.id);if(D.size){markEditDup();$("edMsg").textContent="자산코드가 겹쳐 저장할 수 없습니다: "+[...D.entries()].map(([k,v])=>`${k} (${v})`).join(", ");return}
+  const rec={month:E.c.ym,c:{ym:E.c.ym,date:E.c.date,author:String(E.c.author).trim(),dept:String(E.c.dept).trim()},rows:E.rows.map((r,i)=>({...r,no:i+1})),total:E.rows.reduce((s,r)=>s+(+r.amt||0),0),editedBy:me,editedByName:ACC[me]?.name||me,editedAt:new Date().toISOString()};
+  try{await db.doc("closings/"+E.id).update(rec);cEdit=null;cmSel=rec.month;m("msg","등록 내용을 수정했습니다. 엑셀로 내려받으면 수정한 내용이 들어갑니다.","ok");renderClose()}
+  catch(e){$("edMsg").textContent="저장하지 못했습니다: "+(e?.message||e)}}
+const fnSafe=s=>String(s).replace(/[·/\\:*?"<>|\s]+/g,"_");
+async function dlClosing(cl){const R=flat(cl).map((r,i)=>({...r,no:i+1}));const ym=cl.c.ym||cl.month;const tag=`${ym.slice(2,4)}.${ym.slice(5,7)}`;
+  await saveXlsx(await buildX(R,tag,ymTitle(ym)+RTITLE),(cl.fname||`${tag}_고정자산_검수_및_등록_보고서_${cl.c.dept||""}`)+".xlsx")}
+$("cmBody").addEventListener("click",async e=>{
+  const x=e.target.closest("button[data-xl]");if(x){const cl=CLOS.find(c=>c.id===x.dataset.xl);if(cl)await dlClosing(cl);return}
+  const ed=e.target.closest("button[data-edit]");if(ed){if(!isAdmin())return;const cl=CLOS.find(c=>c.id===ed.dataset.edit);if(!cl)return;
+    cEdit={id:cl.id,month:cl.month,c:{ym:cl.c.ym||cl.month,date:cl.c.date,author:cl.c.author,dept:cl.c.dept},rows:flat(cl).map(r=>({no:r.no,name:r.name,code:r.code,acct:r.acct,yrs:r.yrs,amt:r.amt,acq:r.acq||"",mgr:r.mgr||"",use:r.use||"-",label:r.label||"N/A",note:r.note||"",type:r.type||""}))};
+    renderClose();$("edArt")?.scrollIntoView({block:"start"});return}
+  if(e.target.closest("button[data-esave]"))return saveEdit();
+  if(e.target.closest("button[data-ecancel]")){cEdit=null;renderClose();return}
+  const b=e.target.closest("button[data-cancel]");if(!b||!isAdmin())return;const id=b.dataset.cancel;
+  if(cArm!==id){cArm=id;renderClose();setTimeout(()=>{if(cArm===id){cArm=null;renderClose()}},3000);return}
+  const cl=CLOS.find(c=>c.id===id);if(cl&&lockInfo(cl.month).locked){cArm=null;renderClose();return m("msg","마감된 월의 보고서는 등록 취소할 수 없습니다.","err")}
+  cArm=null;try{await db.doc("closings/"+id).delete();if(!CLOS.some(c=>c.month===cmSel&&c.id!==id))cmSel="all";m("msg","등록을 취소했습니다. 이 보고서는 등록 내역에서 빠졌습니다.","ok")}catch(err){m("msg","등록을 취소하지 못했습니다: "+(err?.message||err),"err")}});
+$("cmDl").onclick=async()=>{const sel=cmSel==="all"?CLOS:CLOS.filter(c=>c.month===cmSel);
+  let R=sel.flatMap(flat).filter(fit);if(!R.length)return;const fl=fLabel();if(cmSel==="all")R.sort((a,b)=>String(a.acq).localeCompare(String(b.acq)));R=R.map((r,i)=>({...r,no:i+1}));
+  const nm=(cmSel==="all"?`고정자산_검수_및_등록_보고서_누적_${today()}`:`${cmSel.slice(2,4)}.${cmSel.slice(5,7)}_고정자산_검수_및_등록_보고서`)+(fl?"_"+fnSafe(fl):"");
+  const title=(cmSel==="all"?RTITLE+" (누적":ymTitle(cmSel)+RTITLE+" (월별")+(fl?` · ${fl}`:"")+")";
+  await saveXlsx(await buildX(R,cmSel==="all"?"누적":`${cmSel.slice(2,4)}.${cmSel.slice(5,7)}`,title),nm+".xlsx")};
+
+// ---------- 시작 ----------
+async function start(){
+  if(!window.claude?.use){boot("이 페이지는 Claude에서 열어야 로그인할 수 있습니다.");return}
+  const timer=setTimeout(()=>boot("연결이 늦어지고 있습니다. 잠시 기다리거나 페이지를 다시 열어 주세요."),10000);
+  try{db=await window.claude.use("db")}catch(e){db=null}
+  window.claude.use("downloads").then(n=>{dlNs=n}).catch(()=>{});
+  if(!db){clearTimeout(timer);boot("로그인 데이터를 불러올 수 없습니다. Claude에 로그인한 상태로 이 페이지를 열어 주세요.");return}
+  let typesReady=false,shown=false;
+  const go=()=>{if(shown||!accReady||!typesReady)return;shown=true;clearTimeout(timer);
+    let sid=null;try{sid=localStorage.getItem(SKEY)}catch(e){}
+    if(sid&&ACC[sid]&&ACC[sid].status==="active")enter(sid,ACC[sid]);else{showOnly("auth");setTab(Object.keys(ACC).length?"login":"join")}};
+  db.collection("types").onSnapshot(snap=>{setTypes(snap.docs.map(d=>({...d.data(),id:d.id})));typesReady=true;
+    if(me&&S){refreshLineTypes();renderSheet();if(!pop.hidden&&popFor>=0)showPop(popFor,$("ty"+popFor)?.value||"")}renderTypes();go()},
+    err=>{clearTimeout(timer);boot("자산유형을 불러오지 못했습니다: "+(err?.message||err))});
+  db.collection("closings").onSnapshot(snap=>{CLOS=snap.docs.map(d=>({...d.data(),id:d.id}));renderLock();if(cEdit&&!CLOS.some(c=>c.id===cEdit.id))cEdit=null;
+    if(!(cEdit&&$("cmBody").contains(document.activeElement)))renderClose();if(me&&S)renderSheet()},()=>{});
+  db.collection("settings").onSnapshot(snap=>{const d=snap.docs.find(x=>x.id==="close");LOCKCFG=d?{rel:d.data().rel==="same"?"same":"next",day:+d.data().day||15}:{rel:"next",day:15};if(me&&S)paintLock();renderLock();renderClose()},()=>{});
+  db.collection("acctmap").onSnapshot(snap=>{ACCTMAP=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]))},()=>{});
+  db.collection("monthlocks").onSnapshot(snap=>{LOCKS=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]));if(me&&S)paintLock();renderLock();renderClose()},()=>{});
+  db.collection("accounts").onSnapshot(snap=>{ACC=Object.fromEntries(snap.docs.map(d=>[d.id,{...d.data(),id:d.id}]));accReady=true;
+    if(me){const a=ACC[me];if(!a)return logout("계정이 삭제되었습니다.");if(a.status!=="active")return logout("관리자가 사용을 중지한 계정입니다.");paintUser();renderUsers()}
+    else if(!$("auth").hidden)setTab($("fJoin").hidden?"login":"join");go()},
+    err=>{clearTimeout(timer);boot("계정을 불러오지 못했습니다: "+(err?.message||err))});
+}
+start();
+}
+</script>
+</body>
+</html>

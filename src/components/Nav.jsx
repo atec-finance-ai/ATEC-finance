@@ -20,9 +20,6 @@ export default function Nav() {
         <NavLink to="/admin" className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
           관리
         </NavLink>
-        <a href="/fixed-asset" className="nav-link">
-          고정자산
-        </a>
       </div>
     </nav>
   )

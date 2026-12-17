@@ -1,3 +1,7 @@
 {
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [
+    { "source": "/fixed-asset", "destination": "/fixed-asset/index.html" },
+    { "source": "/fixed-asset/", "destination": "/fixed-asset/index.html" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
 }

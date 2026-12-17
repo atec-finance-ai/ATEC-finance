@@ -1,19 +1,93 @@
 rules_version = '2';
 
-// 결산 체크리스트 보안 규칙
-// - 읽기: 누구나 가능 (홈/체크리스트 화면은 로그인 없이 조회)
-// - 쓰기: 로그인(관리자)한 사용자만 가능 (관리 화면에서 체크/입력)
+// ATEC 재경팀 웹앱 보안 규칙 (Firebase 콘솔 > Firestore Database > 규칙 에 그대로 붙여넣고 게시)
+//
+// 1) 결산 체크리스트 (periods)
+//    - 읽기: 누구나 가능 (홈/체크리스트 화면은 로그인 없이 조회)
+//    - 쓰기: 체크리스트 관리자(이름@atec.local)로 로그인한 사용자만
+//      (고정자산 사이트에 가입한 사번 계정 @fa.atec.local 은 체크리스트를 고칠 수 없음)
+//
+// 2) 고정자산 검수 및 등록 보고서 (/fixed-asset, fa_ 로 시작하는 컬렉션)
+//    - 사번@fa.atec.local 계정으로 로그인한 "사용 중" 계정만 읽기·쓰기
+//    - 자산유형·마감 설정·월 마감·계정 권한 변경: 관리자만
+//    - 등록(closings): 누구나 등록, 수정·취소는 관리자만
+//    - 임시저장(drafts): 본인 것만
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ---------- 결산 체크리스트 ----------
+    function checklistAdmin() {
+      return request.auth != null
+        && !(request.auth.token.email is string && request.auth.token.email.matches('.*@fa[.]atec[.]local$'));
+    }
+
     match /periods/{periodId} {
       allow read: if true;
-      allow write: if request.auth != null;
+      allow write: if checklistAdmin();
 
       match /items/{itemId} {
         allow read: if true;
-        allow write: if request.auth != null;
+        allow write: if checklistAdmin();
       }
+    }
+
+    // ---------- 고정자산 ----------
+    function faSignedIn() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('^[0-9]+@fa[.]atec[.]local$');
+    }
+    function faId() { return request.auth.token.email.split('@')[0]; }
+    function faAccPath() { return /databases/$(database)/documents/fa_accounts/$(faId()); }
+    function faActive() {
+      return faSignedIn() && exists(faAccPath()) && get(faAccPath()).data.status == 'active';
+    }
+    function faAdmin() { return faActive() && get(faAccPath()).data.role == 'admin'; }
+
+    // 첫 가입자를 관리자로 만들 때 한 번만 생기는 표시 (누가 첫 관리자인지)
+    match /fa_meta/bootstrap {
+      allow read: if true;
+      allow create: if faSignedIn()
+        && request.resource.data.by == faId()
+        && getAfter(faAccPath()).data.role == 'admin';
+    }
+
+    match /fa_accounts/{sabun} {
+      allow read: if faActive() || (faSignedIn() && sabun == faId());
+      allow create: if faSignedIn() && sabun == faId()
+        && request.resource.data.id == sabun
+        && request.resource.data.status == 'active'
+        && (request.resource.data.role == 'user'
+            || (request.resource.data.role == 'admin'
+                && !exists(/databases/$(database)/documents/fa_meta/bootstrap)
+                && getAfter(/databases/$(database)/documents/fa_meta/bootstrap).data.by == sabun));
+      allow update: if faAdmin()
+        || (faActive() && sabun == faId()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastLogin']));
+      allow delete: if faAdmin();
+    }
+
+    match /fa_types/{id} {
+      allow read: if faActive();
+      allow write: if faAdmin();
+    }
+    match /fa_settings/{id} {
+      allow read: if faActive();
+      allow write: if faAdmin();
+    }
+    match /fa_monthlocks/{id} {
+      allow read: if faActive();
+      allow write: if faAdmin();
+    }
+    match /fa_acctmap/{id} {
+      allow read, write: if faActive();
+    }
+    match /fa_closings/{id} {
+      allow read, create: if faActive();
+      allow update, delete: if faAdmin();
+    }
+    match /fa_drafts/{sabun} {
+      allow read, write: if faActive() && sabun == faId();
     }
 
     // 그 외 문서는 모두 차단

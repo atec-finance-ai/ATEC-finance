@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>고정자산 등록 보고서 생성기</title>
-<meta name="claude:search" content="고정자산 검수 및 등록 보고서를 만드는 사내 도구. 사번과 비밀번호로 로그인하며 사용자와 관리자 권한이 나뉜다. 자산유형을 고르면 관리자가 정한 감가상각계정과 상각 년수가 고정으로 들어가고, 작성 중인 보고서는 본인만 보는 임시저장, 등록하면 회사 기록에 남는다. 등록 내역 탭에서 월별 또는 누적으로 조회하고 엑셀로 내려받는다. 관리자는 월 마감을 관리하고, 분개장을 불러와 유형자산을 자동으로 채울 수 있다.">
+<title>고정자산 검수 및 등록 보고서 | ATEC</title>
+<link rel="icon" href="/fixed-asset/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -200,14 +200,14 @@ table.cum{min-width:1000px}
     <div class="ban"><b>고정자산 검수 및 등록 보고서</b><span>로그인 후 사용할 수 있습니다.</span></div>
     <div class="seg" role="tablist"><button type="button" role="tab" id="tLogin" aria-selected="true">로그인</button><button type="button" role="tab" id="tJoin" aria-selected="false">회원가입</button></div>
     <form id="fLogin" autocomplete="on">
-      <div class="f"><label for="lId">사번</label><input id="lId" autocomplete="username" inputmode="numeric" autocapitalize="off" spellcheck="false" placeholder="예: 26036" required></div>
+      <div class="f"><label for="lId">사번</label><input id="lId" autocomplete="username" inputmode="numeric" autocapitalize="off" spellcheck="false" placeholder="예: 12345" required></div>
       <div class="f"><label for="lPw">비밀번호</label><input id="lPw" type="password" autocomplete="current-password" required></div>
       <button class="pri" type="submit">로그인</button>
       <div class="msg" id="lMsg" role="status"></div>
     </form>
     <form id="fJoin" hidden autocomplete="off">
       <p class="note first" id="firstNote" hidden>아직 가입한 사람이 없습니다. 처음 가입하는 계정이 관리자가 됩니다.</p>
-      <div class="f"><label for="jId">사번 <i>*</i></label><input id="jId" autocomplete="username" inputmode="numeric" autocapitalize="off" spellcheck="false" placeholder="숫자만, 예: 26036"></div>
+      <div class="f"><label for="jId">사번 <i>*</i></label><input id="jId" autocomplete="username" inputmode="numeric" autocapitalize="off" spellcheck="false" placeholder="숫자만, 예: 12345"></div>
       <div class="f"><label for="jName">이름 <i>*</i></label><input id="jName" autocomplete="name"></div>
       <div class="f"><label for="jPw">비밀번호 <i>*</i></label><input id="jPw" type="password" autocomplete="new-password" placeholder="8자 이상"></div>
       <div class="f"><label for="jPw2">비밀번호 확인 <i>*</i></label><input id="jPw2" type="password" autocomplete="new-password"></div>
@@ -322,6 +322,7 @@ table.cum{min-width:1000px}
 <main id="v-types" hidden><section class="band" style="padding-top:0"><div class="wrap">
   <div class="adm-bar"><h2>자산유형 관리</h2><div class="f"><label for="tq">찾기</label><input id="tq" type="search" placeholder="이름, 계정으로 찾기"></div></div>
   <p class="hint" style="margin:0 0 12px">사용자는 여기서 정한 감가상각계정과 상각 년수를 바꿀 수 없습니다. 상각 년수 0은 비상각(토지 등)이며 보고서에 “-”로 들어갑니다. 고친 줄은 저장을 눌러야 반영됩니다.</p>
+  <div class="panel" id="seedBox" hidden style="margin-bottom:12px"><b>아직 자산유형이 없습니다.</b> <span class="hint">회사 자산유형표(회사코드 5000, V1.2) 94개를 한 번에 넣을 수 있습니다.</span> <button class="pri sm" id="seedTypes">회사 기본 자산유형 넣기</button></div>
   <div class="panel newrow" id="newType">
     <div class="f"><label for="nName">이름 <i>*</i></label><input id="nName" placeholder="예: 컴퓨터HW/제조"></div>
     <div class="f"><label for="nAcct">감가상각계정 <i>*</i></label><input id="nAcct" placeholder="예: (제)감가상각비(HW)"></div>
@@ -335,12 +336,42 @@ table.cum{min-width:1000px}
 
 <main id="v-users" hidden><section class="band" style="padding-top:0"><div class="wrap">
   <div class="adm-bar"><h2>계정 관리</h2><span class="hint" id="uCount" style="margin:0"></span></div>
-  <p class="hint" style="margin:0 0 12px">역할과 상태는 바꾸는 즉시 저장됩니다. 사용 중지한 계정은 로그인할 수 없습니다. 비밀번호를 초기화하면 임시 비밀번호가 한 번만 표시되고, 그 사람은 다음 로그인 때 새 비밀번호를 정해야 합니다.</p>
+  <p class="hint" style="margin:0 0 12px">역할과 상태는 바꾸는 즉시 저장됩니다. 사용 중지한 계정은 로그인할 수 없습니다. 비밀번호를 잊은 사람은 여기서 계정을 삭제한 뒤, Firebase 콘솔 → Authentication에서 “사번@fa.atec.local” 사용자를 지우면 같은 사번으로 다시 가입할 수 있습니다.</p>
   <div class="msg" id="uMsg" role="status" style="margin:0 0 8px"></div>
-  <div class="scroll"><table class="at"><thead><tr><th>사번</th><th>이름</th><th style="width:130px">역할</th><th style="width:130px">상태</th><th>가입일</th><th>마지막 로그인</th><th style="width:210px"></th></tr></thead><tbody id="uBody"></tbody></table></div>
+  <div class="scroll"><table class="at"><thead><tr><th>사번</th><th>이름</th><th style="width:130px">역할</th><th style="width:130px">상태</th><th>가입일</th><th>마지막 로그인</th><th style="width:110px"></th></tr></thead><tbody id="uBody"></tbody></table></div>
 </div></section></main>
 </div>
 
+<script type="application/json" id="defTypes">[["a101000", {"name": "토지", "acct": "", "years": 0, "kw": "토지 부지 대지 땅 공장용지 비상각", "acctCd": "13601000", "acctNm": "토지", "depCd": "", "erpTp": "101000", "ord": 0}], ["a102010", {"name": "건물/판관", "acct": "(판)감가상각비(건물)", "years": 40, "kw": "건물 판관 공장 사옥 사무실 창고 연구소", "acctCd": "13603000", "acctNm": "건물", "depCd": "54031010", "erpTp": "102010", "ord": 1}], ["a102020", {"name": "건물/경상", "acct": "(경상)감가상각비(건물)", "years": 40, "kw": "건물 경상 공장 사옥 사무실 창고 연구소", "acctCd": "13603000", "acctNm": "건물", "depCd": "54037207", "erpTp": "102020", "ord": 2}], ["a102030", {"name": "건물/AS", "acct": "(AS)감가상각비(건물)", "years": 40, "kw": "건물 AS 공장 사옥 사무실 창고 연구소", "acctCd": "13603000", "acctNm": "건물", "depCd": "54038211", "erpTp": "102030", "ord": 3}], ["a102040", {"name": "건물/제조", "acct": "(제)감가상각비(건물)", "years": 40, "kw": "건물 제조 공장 사옥 사무실 창고 연구소", "acctCd": "13603000", "acctNm": "건물", "depCd": "83026010", "erpTp": "102040", "ord": 4}], ["a103000", {"name": "건물부속설비", "acct": "(판)감가상각비(일반)", "years": 20, "kw": "건물부속설비 건물 건물설비 부속설비 전기 배관 냉난방 보일러 승강기 엘리베이터 소방 공조", "acctCd": "13607000", "acctNm": "건물부속설비", "depCd": "54031150", "erpTp": "103000", "ord": 5}], ["a104010", {"name": "구축물/판관", "acct": "(판)감가상각비(구축물)", "years": 20, "kw": "구축물 판관", "acctCd": "13611000", "acctNm": "구축물", "depCd": "54031020", "erpTp": "104010", "ord": 6}], ["a104020", {"name": "구축물/경상", "acct": "(경상)감가상각비(구축물)", "years": 20, "kw": "구축물 경상", "acctCd": "13611000", "acctNm": "구축물", "depCd": "54037208", "erpTp": "104020", "ord": 7}], ["a104030", {"name": "구축물/AS", "acct": "(AS)감가상각비(구축물)", "years": 20, "kw": "구축물 AS", "acctCd": "13611000", "acctNm": "구축물", "depCd": "54038213", "erpTp": "104030", "ord": 8}], ["a104040", {"name": "구축물/제조", "acct": "(제)감가상각비(구축물)", "years": 20, "kw": "구축물 제조", "acctCd": "13611000", "acctNm": "구축물", "depCd": "83026020", "erpTp": "104040", "ord": 9}], ["a105010", {"name": "기계장치/판관", "acct": "(판)감가상각비(기계장치)", "years": 4, "kw": "기계장치 판관 설비 생산라인 장비 smt 검사기 로봇 컨베이어 cnc", "acctCd": "13614000", "acctNm": "기계장치", "depCd": "54031070", "erpTp": "105010", "ord": 10}], ["a105020", {"name": "기계장치/경상", "acct": "(경상)감가상각비(기계장치)", "years": 4, "kw": "기계장치 경상 설비 생산라인 장비 smt 검사기 로봇 컨베이어 cnc", "acctCd": "13614000", "acctNm": "기계장치", "depCd": "54037213", "erpTp": "105020", "ord": 11}], ["a105030", {"name": "기계장치/AS", "acct": "(AS)감가상각비(기계장치)", "years": 4, "kw": "기계장치 AS 설비 생산라인 장비 smt 검사기 로봇 컨베이어 cnc", "acctCd": "13614000", "acctNm": "기계장치", "depCd": "54038218", "erpTp": "105030", "ord": 12}], ["a105040", {"name": "기계장치/제조", "acct": "(제)감가상각비(기계장치)", "years": 4, "kw": "기계장치 제조 설비 생산라인 장비 smt 검사기 로봇 컨베이어 cnc", "acctCd": "13614000", "acctNm": "기계장치", "depCd": "83026100", "erpTp": "105040", "ord": 13}], ["a106010", {"name": "공구와기구-일반/판관", "acct": "(판)감가상각비(공구와기구)-일반", "years": 4, "kw": "공구와기구-일반 공구와기구(일반) 판관 공구와기구 공구 지그 계측기 측정기 테스터 오실로스코프", "acctCd": "13618000", "acctNm": "공구와기구(일반)", "depCd": "54031080", "erpTp": "106010", "ord": 14}], ["a106020", {"name": "공구와기구-일반/경상", "acct": "(경상)감가상각비(공구와기구)-일반", "years": 4, "kw": "공구와기구-일반 공구와기구(일반) 경상 공구와기구 공구 지그 계측기 측정기 테스터 오실로스코프", "acctCd": "13618000", "acctNm": "공구와기구(일반)", "depCd": "54037214", "erpTp": "106020", "ord": 15}], ["a106030", {"name": "공구와기구-일반/AS", "acct": "(AS)감가상각비(공구와기구)-일반", "years": 4, "kw": "공구와기구-일반 공구와기구(일반) AS 공구와기구 공구 지그 계측기 측정기 테스터 오실로스코프", "acctCd": "13618000", "acctNm": "공구와기구(일반)", "depCd": "54038219", "erpTp": "106030", "ord": 16}], ["a106040", {"name": "공구와기구-일반/제조", "acct": "(제)감가상각비(공구와기구)-일반", "years": 4, "kw": "공구와기구-일반 공구와기구(일반) 제조 공구와기구 공구 지그 계측기 측정기 테스터 오실로스코프", "acctCd": "13618000", "acctNm": "공구와기구(일반)", "depCd": "83026110", "erpTp": "106040", "ord": 17}], ["a107010", {"name": "공구와기구-몰드/판관", "acct": "(판)감가상각비(공구와기구)-몰드", "years": 4, "kw": "공구와기구-몰드 공구와기구(몰드) 판관 공구와기구 금형 몰드 사출", "acctCd": "13622000", "acctNm": "공구와기구(몰드)", "depCd": "54031090", "erpTp": "107010", "ord": 18}], ["a107020", {"name": "공구와기구-몰드/경상", "acct": "(경상)감가상각비(공구와기구)-몰드", "years": 4, "kw": "공구와기구-몰드 공구와기구(몰드) 경상 공구와기구 금형 몰드 사출", "acctCd": "13622000", "acctNm": "공구와기구(몰드)", "depCd": "54037215", "erpTp": "107020", "ord": 19}], ["a107030", {"name": "공구와기구-몰드/AS", "acct": "(AS)감가상각비(공구와기구)-몰드", "years": 4, "kw": "공구와기구-몰드 공구와기구(몰드) AS 공구와기구 금형 몰드 사출", "acctCd": "13622000", "acctNm": "공구와기구(몰드)", "depCd": "54038220", "erpTp": "107030", "ord": 20}], ["a107040", {"name": "공구와기구-몰드/제조", "acct": "(제)감가상각비(공구와기구)-몰드", "years": 4, "kw": "공구와기구-몰드 공구와기구(몰드) 제조 공구와기구 금형 몰드 사출", "acctCd": "13622000", "acctNm": "공구와기구(몰드)", "depCd": "83026120", "erpTp": "107040", "ord": 21}], ["a108010", {"name": "공구와기구-프레스/판관", "acct": "(판)감가상각비(공구와기구)-프레스", "years": 4, "kw": "공구와기구-프레스 공구와기구(프레스) 판관 공구와기구 프레스 프레스금형", "acctCd": "13626000", "acctNm": "공구와기구(프레스)", "depCd": "54031100", "erpTp": "108010", "ord": 22}], ["a108020", {"name": "공구와기구-프레스/경상", "acct": "(경상)감가상각비(공구와기구)-프레스", "years": 4, "kw": "공구와기구-프레스 공구와기구(프레스) 경상 공구와기구 프레스 프레스금형", "acctCd": "13626000", "acctNm": "공구와기구(프레스)", "depCd": "54037216", "erpTp": "108020", "ord": 23}], ["a108030", {"name": "공구와기구-프레스/AS", "acct": "(AS)감가상각비(공구와기구)-프레스", "years": 4, "kw": "공구와기구-프레스 공구와기구(프레스) AS 공구와기구 프레스 프레스금형", "acctCd": "13626000", "acctNm": "공구와기구(프레스)", "depCd": "54038221", "erpTp": "108030", "ord": 24}], ["a108040", {"name": "공구와기구-프레스/제조", "acct": "(제)감가상각비(공구와기구)-프레스", "years": 4, "kw": "공구와기구-프레스 공구와기구(프레스) 제조 공구와기구 프레스 프레스금형", "acctCd": "13626000", "acctNm": "공구와기구(프레스)", "depCd": "83026130", "erpTp": "108040", "ord": 25}], ["a109010", {"name": "차량운반구/판관", "acct": "(판)감가상각비(차량)", "years": 4, "kw": "차량운반구 판관 차량 승용차 화물차 트럭 지게차 승합차 자동차", "acctCd": "13630000", "acctNm": "차량운반구", "depCd": "54031030", "erpTp": "109010", "ord": 26}], ["a109020", {"name": "차량운반구/경상", "acct": "(경상)감가상각비(차량)", "years": 4, "kw": "차량운반구 경상 차량 승용차 화물차 트럭 지게차 승합차 자동차", "acctCd": "13630000", "acctNm": "차량운반구", "depCd": "54037209", "erpTp": "109020", "ord": 27}], ["a109030", {"name": "차량운반구/AS", "acct": "(AS)감가상각비(차량)", "years": 4, "kw": "차량운반구 AS 차량 승용차 화물차 트럭 지게차 승합차 자동차", "acctCd": "13630000", "acctNm": "차량운반구", "depCd": "54038214", "erpTp": "109030", "ord": 28}], ["a109040", {"name": "차량운반구/제조", "acct": "(제)감가상각비(차량)", "years": 4, "kw": "차량운반구 제조 차량 승용차 화물차 트럭 지게차 승합차 자동차", "acctCd": "13630000", "acctNm": "차량운반구", "depCd": "83026030", "erpTp": "109040", "ord": 29}], ["a110010", {"name": "비품/판관", "acct": "(판)감가상각비(비품)", "years": 4, "kw": "비품 판관 책상 의자 캐비닛 파티션 에어컨 냉장고 정수기 복합기 프린터 tv 빔프로젝터 가구 집기", "acctCd": "13634000", "acctNm": "비품", "depCd": "54031040", "erpTp": "110010", "ord": 30}], ["a110020", {"name": "비품/경상", "acct": "(경상)감가상각비(비품)", "years": 4, "kw": "비품 경상 책상 의자 캐비닛 파티션 에어컨 냉장고 정수기 복합기 프린터 tv 빔프로젝터 가구 집기", "acctCd": "13634000", "acctNm": "비품", "depCd": "54037210", "erpTp": "110020", "ord": 31}], ["a110030", {"name": "비품/AS", "acct": "(AS)감가상각비(비품)", "years": 4, "kw": "비품 AS 책상 의자 캐비닛 파티션 에어컨 냉장고 정수기 복합기 프린터 tv 빔프로젝터 가구 집기", "acctCd": "13634000", "acctNm": "비품", "depCd": "54038215", "erpTp": "110030", "ord": 32}], ["a110040", {"name": "비품/제조", "acct": "(제)감가상각비(비품)", "years": 4, "kw": "비품 제조 책상 의자 캐비닛 파티션 에어컨 냉장고 정수기 복합기 프린터 tv 빔프로젝터 가구 집기", "acctCd": "13634000", "acctNm": "비품", "depCd": "83026040", "erpTp": "110040", "ord": 33}], ["a111010", {"name": "컴퓨터HW/판관", "acct": "(판)감가상각비(HW)", "years": 4, "kw": "컴퓨터HW 컴퓨터(HW) 판관 비품 HW 데스크탑 컴퓨터 pc 노트북 모니터 서버 스토리지 네트워크 스위치 태블릿 전산", "acctCd": "13638000", "acctNm": "컴퓨터(HW)", "depCd": "54031050", "erpTp": "111010", "ord": 34}], ["a111020", {"name": "컴퓨터HW/경상", "acct": "(경상)감가상각비(HW)", "years": 4, "kw": "컴퓨터HW 컴퓨터(HW) 경상 비품 HW 데스크탑 컴퓨터 pc 노트북 모니터 서버 스토리지 네트워크 스위치 태블릿 전산", "acctCd": "13638000", "acctNm": "컴퓨터(HW)", "depCd": "54037211", "erpTp": "111020", "ord": 35}], ["a111030", {"name": "컴퓨터HW/AS", "acct": "(AS)감가상각비(HW)", "years": 4, "kw": "컴퓨터HW 컴퓨터(HW) AS 비품 HW 데스크탑 컴퓨터 pc 노트북 모니터 서버 스토리지 네트워크 스위치 태블릿 전산", "acctCd": "13638000", "acctNm": "컴퓨터(HW)", "depCd": "54038216", "erpTp": "111030", "ord": 36}], ["a111040", {"name": "컴퓨터HW/제조", "acct": "(제)감가상각비(HW)", "years": 4, "kw": "컴퓨터HW 컴퓨터(HW) 제조 비품 HW 데스크탑 컴퓨터 pc 노트북 모니터 서버 스토리지 네트워크 스위치 태블릿 전산", "acctCd": "13638000", "acctNm": "컴퓨터(HW)", "depCd": "83026050", "erpTp": "111040", "ord": 37}], ["a112010", {"name": "시설장치/판관", "acct": "(판)감가상각비(시설장치)", "years": 4, "kw": "시설장치 판관 인테리어 칸막이 공사 클린룸", "acctCd": "13648000", "acctNm": "시설장치", "depCd": "54031130", "erpTp": "112010", "ord": 38}], ["a112020", {"name": "시설장치/경상", "acct": "(경상)감가상각비(시설장치)", "years": 4, "kw": "시설장치 경상 인테리어 칸막이 공사 클린룸", "acctCd": "13648000", "acctNm": "시설장치", "depCd": "54037219", "erpTp": "112020", "ord": 39}], ["a112030", {"name": "시설장치/AS", "acct": "(AS)감가상각비(시설장치)", "years": 4, "kw": "시설장치 AS 인테리어 칸막이 공사 클린룸", "acctCd": "13648000", "acctNm": "시설장치", "depCd": "54038224", "erpTp": "112030", "ord": 40}], ["a112040", {"name": "시설장치/제조", "acct": "(제)감가상각비(시설장치)", "years": 4, "kw": "시설장치 제조 인테리어 칸막이 공사 클린룸", "acctCd": "13648000", "acctNm": "시설장치", "depCd": "83026160", "erpTp": "112040", "ord": 41}], ["a113010", {"name": "기타유형자산-단말기/판관", "acct": "(판)감가상각비(기타의유형자산-단말기)", "years": 2, "kw": "기타유형자산-단말기 기타유형자산 판관 기타의유형자산-단말기 단말기 pos 키오스크 핸드폰 휴대폰 무전기 바코드", "acctCd": "13650000", "acctNm": "기타유형자산", "depCd": "54031110", "erpTp": "113010", "ord": 42}], ["a113020", {"name": "기타유형자산-단말기/경상", "acct": "(경상)감가상각비(기타의유형자산-단말기)", "years": 2, "kw": "기타유형자산-단말기 기타유형자산 경상 기타의유형자산-단말기 단말기 pos 키오스크 핸드폰 휴대폰 무전기 바코드", "acctCd": "13650000", "acctNm": "기타유형자산", "depCd": "54037217", "erpTp": "113020", "ord": 43}], ["a113030", {"name": "기타유형자산-단말기/AS", "acct": "(AS)감가상각비(기타의유형자산-단말기)", "years": 2, "kw": "기타유형자산-단말기 기타유형자산 AS 기타의유형자산-단말기 단말기 pos 키오스크 핸드폰 휴대폰 무전기 바코드", "acctCd": "13650000", "acctNm": "기타유형자산", "depCd": "54038222", "erpTp": "113030", "ord": 44}], ["a113040", {"name": "기타유형자산-단말기/제조", "acct": "(제)감가상각비(기타의유형자산-단말기)", "years": 2, "kw": "기타유형자산-단말기 기타유형자산 제조 기타의유형자산-단말기 단말기 pos 키오스크 핸드폰 휴대폰 무전기 바코드", "acctCd": "13650000", "acctNm": "기타유형자산", "depCd": "83026140", "erpTp": "113040", "ord": 45}], ["a114010", {"name": "기타유형자산-기타/판관", "acct": "(판)감가상각비(기타의유형자산-기타)", "years": 2, "kw": "기타유형자산-기타 기타의유형자산-기타 판관 기타유형자산 기타", "acctCd": "13653000", "acctNm": "기타의유형자산-기타", "depCd": "54031120", "erpTp": "114010", "ord": 46}], ["a114020", {"name": "기타유형자산-기타/경상", "acct": "(경상)감가상각비(기타의유형자산-기타)", "years": 2, "kw": "기타유형자산-기타 기타의유형자산-기타 경상 기타유형자산 기타", "acctCd": "13653000", "acctNm": "기타의유형자산-기타", "depCd": "54037218", "erpTp": "114020", "ord": 47}], ["a114030", {"name": "기타유형자산-기타/AS", "acct": "(AS)감가상각비(기타의유형자산-기타)", "years": 2, "kw": "기타유형자산-기타 기타의유형자산-기타 AS 기타유형자산 기타", "acctCd": "13653000", "acctNm": "기타의유형자산-기타", "depCd": "54038223", "erpTp": "114030", "ord": 48}], ["a114040", {"name": "기타유형자산-기타/제조", "acct": "(제)감가상각비(기타의유형자산-기타)", "years": 2, "kw": "기타유형자산-기타 기타의유형자산-기타 제조 기타유형자산 기타", "acctCd": "13653000", "acctNm": "기타의유형자산-기타", "depCd": "83026150", "erpTp": "114040", "ord": 49}], ["a201000", {"name": "영업권", "acct": "", "years": 0, "kw": "영업권", "acctCd": "13701000", "acctNm": "영업권", "depCd": "", "erpTp": "201000", "ord": 50}], ["a202010", {"name": "특허권/판관", "acct": "(판)감가상각비(특허권)", "years": 10, "kw": "특허권 판관 산업재산권 특허", "acctCd": "13703000", "acctNm": "특허권", "depCd": "54032020", "erpTp": "202010", "ord": 51}], ["a202020", {"name": "특허권/경상", "acct": "(경상)감가상각비(특허권)", "years": 10, "kw": "특허권 경상 산업재산권 특허", "acctCd": "13703000", "acctNm": "특허권", "depCd": "54037221", "erpTp": "202020", "ord": 52}], ["a202030", {"name": "특허권/AS", "acct": "(AS)감가상각비(특허권)", "years": 10, "kw": "특허권 AS 산업재산권 특허", "acctCd": "13703000", "acctNm": "특허권", "depCd": "54038226", "erpTp": "202030", "ord": 53}], ["a202040", {"name": "특허권/제조", "acct": "(제)감가상각비(특허권)", "years": 10, "kw": "특허권 제조 산업재산권 특허", "acctCd": "13703000", "acctNm": "특허권", "depCd": "83028020", "erpTp": "202040", "ord": 54}], ["a203010", {"name": "실용신안권/판관", "acct": "(판)감가상각비(실용권)", "years": 5, "kw": "실용신안권 판관 산업재산권 실용권 실용신안", "acctCd": "13707000", "acctNm": "실용신안권", "depCd": "54032030", "erpTp": "203010", "ord": 55}], ["a203020", {"name": "실용신안권/경상", "acct": "(경상)감가상각비(실용권)", "years": 5, "kw": "실용신안권 경상 산업재산권 실용권 실용신안", "acctCd": "13707000", "acctNm": "실용신안권", "depCd": "54037222", "erpTp": "203020", "ord": 56}], ["a203030", {"name": "실용신안권/AS", "acct": "(AS)감가상각비(실용권)", "years": 5, "kw": "실용신안권 AS 산업재산권 실용권 실용신안", "acctCd": "13707000", "acctNm": "실용신안권", "depCd": "54038227", "erpTp": "203030", "ord": 57}], ["a203040", {"name": "실용신안권/제조", "acct": "(제)감가상각비(실용권)", "years": 5, "kw": "실용신안권 제조 산업재산권 실용권 실용신안", "acctCd": "13707000", "acctNm": "실용신안권", "depCd": "83028030", "erpTp": "203040", "ord": 58}], ["a204010", {"name": "의장권/경상", "acct": "(경상)감가상각비(의장권)", "years": 5, "kw": "의장권 경상", "acctCd": "13710000", "acctNm": "의장권", "depCd": "54037224", "erpTp": "204010", "ord": 59}], ["a205010", {"name": "상표권/판관", "acct": "(판)감가상각비(상표권)", "years": 5, "kw": "상표권 판관 산업재산권 상표 브랜드 로고 디자인", "acctCd": "13712000", "acctNm": "상표권", "depCd": "54032040", "erpTp": "205010", "ord": 60}], ["a205020", {"name": "상표권/경상", "acct": "(경상)감가상각비(상표권)", "years": 5, "kw": "상표권 경상 산업재산권 상표 브랜드 로고 디자인", "acctCd": "13712000", "acctNm": "상표권", "depCd": "54037223", "erpTp": "205020", "ord": 61}], ["a205030", {"name": "상표권/AS", "acct": "(AS)감가상각비(상표권)", "years": 5, "kw": "상표권 AS 산업재산권 상표 브랜드 로고 디자인", "acctCd": "13712000", "acctNm": "상표권", "depCd": "54038228", "erpTp": "205030", "ord": 62}], ["a205040", {"name": "상표권/제조", "acct": "(제)감가상각비(상표권)", "years": 5, "kw": "상표권 제조 산업재산권 상표 브랜드 로고 디자인", "acctCd": "13712000", "acctNm": "상표권", "depCd": "83028040", "erpTp": "205040", "ord": 63}], ["a206010", {"name": "개발비/판관", "acct": "(판)감가상각비(개발)", "years": 5, "kw": "개발비 개발비(일반) 판관 기타의무형자산 개발 연구 r&d 시제품", "acctCd": "13715000", "acctNm": "개발비(일반)", "depCd": "54032050", "erpTp": "206010", "ord": 64}], ["a206020", {"name": "개발비/경상", "acct": "(경상)감가상각비(개발)", "years": 5, "kw": "개발비 개발비(일반) 경상 기타의무형자산 개발 연구 r&d 시제품", "acctCd": "13715000", "acctNm": "개발비(일반)", "depCd": "54037225", "erpTp": "206020", "ord": 65}], ["a206030", {"name": "개발비/AS", "acct": "(AS)감가상각비(개발)", "years": 5, "kw": "개발비 개발비(일반) AS 기타의무형자산 개발 연구 r&d 시제품", "acctCd": "13715000", "acctNm": "개발비(일반)", "depCd": "54038229", "erpTp": "206030", "ord": 66}], ["a206040", {"name": "개발비/제조", "acct": "(제)감가상각비(개발)", "years": 5, "kw": "개발비 개발비(일반) 제조 기타의무형자산 개발 연구 r&d 시제품", "acctCd": "13715000", "acctNm": "개발비(일반)", "depCd": "83028050", "erpTp": "206040", "ord": 67}], ["a207010", {"name": "소프트웨어/판관", "acct": "(판)감가상각비(SW)", "years": 5, "kw": "소프트웨어 소프트웨어(SW) 판관 기타의무형자산 SW sw 라이선스 프로그램 오피스 cad", "acctCd": "13720000", "acctNm": "소프트웨어(SW)", "depCd": "54032070", "erpTp": "207010", "ord": 68}], ["a207020", {"name": "소프트웨어/경상", "acct": "(경상)감가상각비(SW)", "years": 5, "kw": "소프트웨어 소프트웨어(SW) 경상 기타의무형자산 SW sw 라이선스 프로그램 오피스 cad", "acctCd": "13720000", "acctNm": "소프트웨어(SW)", "depCd": "54037227", "erpTp": "207020", "ord": 69}], ["a207030", {"name": "소프트웨어/AS", "acct": "(AS)감가상각비(SW)", "years": 5, "kw": "소프트웨어 소프트웨어(SW) AS 기타의무형자산 SW sw 라이선스 프로그램 오피스 cad", "acctCd": "13720000", "acctNm": "소프트웨어(SW)", "depCd": "54038231", "erpTp": "207030", "ord": 70}], ["a207040", {"name": "소프트웨어/제조", "acct": "(제)감가상각비(SW)", "years": 5, "kw": "소프트웨어 소프트웨어(SW) 제조 기타의무형자산 SW sw 라이선스 프로그램 오피스 cad", "acctCd": "13720000", "acctNm": "소프트웨어(SW)", "depCd": "83028070", "erpTp": "207040", "ord": 71}], ["a208000", {"name": "기타의무형자산", "acct": "", "years": 0, "kw": "기타의무형자산", "acctCd": "13724000", "acctNm": "기타의무형자산", "depCd": "", "erpTp": "208000", "ord": 72}], ["a209000", {"name": "회원권", "acct": "", "years": 0, "kw": "회원권 회원권(G/L)", "acctCd": "13724010", "acctNm": "회원권(G/L)", "depCd": "", "erpTp": "209000", "ord": 73}], ["a210000", {"name": "회원권-콘도", "acct": "", "years": 0, "kw": "회원권-콘도 회원권(콘도)", "acctCd": "13724011", "acctNm": "회원권(콘도)", "depCd": "", "erpTp": "210000", "ord": 74}], ["a211000", {"name": "회원권-골프", "acct": "", "years": 0, "kw": "회원권-골프 회원권(골프)", "acctCd": "13724014", "acctNm": "회원권(골프)", "depCd": "", "erpTp": "211000", "ord": 75}], ["a212000", {"name": "회원권-기타", "acct": "", "years": 0, "kw": "회원권-기타 회원권(기타)", "acctCd": "13724016", "acctNm": "회원권(기타)", "depCd": "", "erpTp": "212000", "ord": 76}], ["a213000", {"name": "사용수익기부자산", "acct": "", "years": 0, "kw": "사용수익기부자산", "acctCd": "13724020", "acctNm": "사용수익기부자산", "depCd": "", "erpTp": "213000", "ord": 77}], ["a214000", {"name": "브랜드", "acct": "", "years": 0, "kw": "브랜드", "acctCd": "13724030", "acctNm": "브랜드", "depCd": "", "erpTp": "214000", "ord": 78}], ["a215000", {"name": "기술력", "acct": "", "years": 0, "kw": "기술력", "acctCd": "13724043", "acctNm": "기술력", "depCd": "", "erpTp": "215000", "ord": 79}], ["a216000", {"name": "기타의무형자산-일반", "acct": "", "years": 0, "kw": "기타의무형자산-일반 기타의무형자산(일반)", "acctCd": "13724050", "acctNm": "기타의무형자산(일반)", "depCd": "", "erpTp": "216000", "ord": 80}], ["a301000", {"name": "투자부동산-토지", "acct": "", "years": 0, "kw": "투자부동산-토지", "acctCd": "14101000", "acctNm": "투자부동산-토지", "depCd": "", "erpTp": "301000", "ord": 81}], ["a302010", {"name": "투자부동산-건물/판관", "acct": "(판)감가상각비(투자부동산-건물)", "years": 40, "kw": "투자부동산-건물 판관", "acctCd": "14103000", "acctNm": "투자부동산-건물", "depCd": "61004010", "erpTp": "302010", "ord": 82}], ["a302020", {"name": "투자부동산-건물/경상", "acct": "(경상)감가상각비(투자부동산-건물)", "years": 40, "kw": "투자부동산-건물 경상", "acctCd": "14103000", "acctNm": "투자부동산-건물", "depCd": "61005040", "erpTp": "302020", "ord": 83}], ["a302030", {"name": "투자부동산-건물/AS", "acct": "(AS)감가상각비(투자부동산-건물)", "years": 40, "kw": "투자부동산-건물 AS", "acctCd": "14103000", "acctNm": "투자부동산-건물", "depCd": "61006040", "erpTp": "302030", "ord": 84}], ["a302040", {"name": "투자부동산-건물/제조", "acct": "(제)감가상각비(투자부동산-건물)", "years": 40, "kw": "투자부동산-건물 제조", "acctCd": "14103000", "acctNm": "투자부동산-건물", "depCd": "83027010", "erpTp": "302040", "ord": 85}], ["a303010", {"name": "투자부동산-건물부속설비/판관", "acct": "(판)감가상각비(투자부동산-건물부속설비)", "years": 20, "kw": "투자부동산-건물부속설비 판관", "acctCd": "14106000", "acctNm": "투자부동산-건물부속설비", "depCd": "61004020", "erpTp": "303010", "ord": 86}], ["a303020", {"name": "투자부동산-건물부속설비/경상", "acct": "(경상)감가상각비(투자부동산-건물부속설비)", "years": 20, "kw": "투자부동산-건물부속설비 경상", "acctCd": "14106000", "acctNm": "투자부동산-건물부속설비", "depCd": "61005050", "erpTp": "303020", "ord": 87}], ["a303030", {"name": "투자부동산-건물부속설비/AS", "acct": "(AS)감가상각비(투자부동산-건물부속설비)", "years": 20, "kw": "투자부동산-건물부속설비 AS", "acctCd": "14106000", "acctNm": "투자부동산-건물부속설비", "depCd": "61006050", "erpTp": "303030", "ord": 88}], ["a303040", {"name": "투자부동산-건물부속설비/제조", "acct": "(제)감가상각비(투자부동산-건물부속설비)", "years": 20, "kw": "투자부동산-건물부속설비 제조", "acctCd": "14106000", "acctNm": "투자부동산-건물부속설비", "depCd": "83027020", "erpTp": "303040", "ord": 89}], ["a304010", {"name": "투자부동산-구축물/판관", "acct": "(판)감가상각비(투자부동산-구축물)", "years": 20, "kw": "투자부동산-구축물 판관", "acctCd": "14109000", "acctNm": "투자부동산-구축물", "depCd": "61004030", "erpTp": "304010", "ord": 90}], ["a304020", {"name": "투자부동산-구축물/경상", "acct": "(경상)감가상각비(투자부동산-구축물)", "years": 20, "kw": "투자부동산-구축물 경상", "acctCd": "14109000", "acctNm": "투자부동산-구축물", "depCd": "61005060", "erpTp": "304020", "ord": 91}], ["a304030", {"name": "투자부동산-구축물/AS", "acct": "(AS)감가상각비(투자부동산-구축물)", "years": 20, "kw": "투자부동산-구축물 AS", "acctCd": "14109000", "acctNm": "투자부동산-구축물", "depCd": "61006060", "erpTp": "304030", "ord": 92}], ["a304040", {"name": "투자부동산-구축물/제조", "acct": "(제)감가상각비(투자부동산-구축물)", "years": 20, "kw": "투자부동산-구축물 제조", "acctCd": "14109000", "acctNm": "투자부동산-구축물", "depCd": "83027030", "erpTp": "304040", "ord": 93}]]</script>
+<script>window.FAP=new Promise((ok,no)=>{window.__faOk=ok;window.__faNo=no});</script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getFirestore,connectFirestoreEmulator,doc,getDoc,setDoc,updateDoc,deleteDoc,collection,getDocs,onSnapshot,writeBatch} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getAuth,connectAuthEmulator,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,updatePassword,EmailAuthProvider,reauthenticateWithCredential,deleteUser} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+try{
+  // 월 결산 체크리스트와 같은 Firebase 프로젝트 (src/firebase.js 와 같은 값)
+  const app=initializeApp({apiKey:"AIzaSyAu_9hR8sSzFvczpZqyI34lOZloWyeXPcc",authDomain:"finance-a1f82.firebaseapp.com",projectId:"finance-a1f82",storageBucket:"finance-a1f82.firebasestorage.app",messagingSenderId:"1016777775678",appId:"1:1016777775678:web:0c9e3f397d683ffc590f6f"},"fixed-asset");
+  const fs=getFirestore(app),auth=getAuth(app);
+  if(window.FA_EMU){connectFirestoreEmulator(fs,"127.0.0.1",8080);connectAuthEmulator(auth,"http://127.0.0.1:9099",{disableWarnings:true})}
+  // 고정자산 데이터는 모두 fa_ 로 시작하는 컬렉션에 둔다 (체크리스트 데이터와 섞이지 않게)
+  const P=p=>"fa_"+p;
+  const ws=s=>({id:s.id,exists:s.exists(),data:()=>s.data()});
+  const wq=q=>({docs:q.docs.map(ws),metadata:{fromCache:q.metadata.fromCache}});
+  const db={
+    doc:p=>{const r=doc(fs,P(p));return{get:async()=>ws(await getDoc(r)),set:d=>setDoc(r,d),update:d=>updateDoc(r,d),delete:()=>deleteDoc(r)}},
+    collection:p=>{const r=collection(fs,P(p));return{get:async()=>wq(await getDocs(r)),onSnapshot:(cb,er)=>onSnapshot(r,q=>cb(wq(q)),er)}},
+    batch:()=>{const b=writeBatch(fs);return{set(p,d){b.set(doc(fs,P(p)),d);return this},commit:()=>b.commit()}}};
+  const EM=id=>id+"@fa.atec.local";
+  window.__faOk({db,auth:{
+    onChange:cb=>onAuthStateChanged(auth,cb),
+    idOf:u=>u&&u.email?u.email.split("@")[0]:null,
+    signIn:(id,pw)=>signInWithEmailAndPassword(auth,EM(id),pw),
+    signUp:(id,pw)=>createUserWithEmailAndPassword(auth,EM(id),pw),
+    signOut:()=>signOut(auth),
+    dropMe:()=>auth.currentUser?deleteUser(auth.currentUser):null,
+    changePw:async(cur,nw)=>{const u=auth.currentUser;await reauthenticateWithCredential(u,EmailAuthProvider.credential(u.email,cur));await updatePassword(u,nw)}}});
+}catch(e){window.__faNo(e)}
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script>
 {
@@ -349,22 +380,14 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const won=n=>Math.round(n).toLocaleString("ko-KR");
 const fmtD=s=>{if(!s)return "-";const d=new Date(s);return isNaN(d)?"-":`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`};
-const SKEY="fa-session";
 let db=null,ACC={},accReady=false,TYPES=[],TM={},me=null;
 
-// ---------- 비밀번호 (PBKDF2) ----------
-const b64=u=>btoa(String.fromCharCode(...new Uint8Array(u)));
-const ub64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-async function hashPw(pw,salt){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveBits"]);
-  return b64(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:ub64(salt),iterations:150000},k,256))}
-const newSalt=()=>b64(crypto.getRandomValues(new Uint8Array(16)));
-const tempPw=()=>{const a="abcdefghjkmnpqrstuvwxyz23456789";return Array.from(crypto.getRandomValues(new Uint8Array(10)),x=>a[x%a.length]).join("")};
 const ID_RE=/^\d{3,12}$/;
 
 // ---------- 화면 전환 ----------
 function showOnly(id){["boot","auth","app"].forEach(x=>$(x).hidden=x!==id)}
 function boot(t){$("boot").textContent=t;showOnly("boot")}
-function setTab(t){$("tLogin").setAttribute("aria-selected",t==="login");$("tJoin").setAttribute("aria-selected",t==="join");$("fLogin").hidden=t!=="login";$("fJoin").hidden=t!=="join";$("firstNote").hidden=!(accReady&&!Object.keys(ACC).length)}
+function setTab(t){$("tLogin").setAttribute("aria-selected",t==="login");$("tJoin").setAttribute("aria-selected",t==="join");$("fLogin").hidden=t!=="login";$("fJoin").hidden=t!=="join";$("firstNote").hidden=!firstUser}
 $("tLogin").onclick=()=>setTab("login");$("tJoin").onclick=()=>setTab("join");
 const isAdmin=()=>me&&ACC[me]?.role==="admin";
 function view(v){if((v==="types"||v==="users"||v==="lock")&&!isAdmin())v="report";
@@ -375,36 +398,45 @@ $("tabs").onclick=e=>{const b=e.target.closest("button[data-v]");if(b)view(b.dat
 
 // ---------- 로그인 / 가입 ----------
 function m(el,t,k){const x=$(el);x.textContent=t;x.className="msg "+(k||"")}
+const AUTHMSG=c=>({"auth/email-already-in-use":"이미 가입한 사번입니다. 비밀번호를 잊었다면 관리자에게 문의해 주세요.","auth/weak-password":"비밀번호가 너무 약합니다. 8자 이상으로 정해 주세요.","auth/invalid-credential":"사번 또는 비밀번호가 맞지 않습니다.","auth/wrong-password":"사번 또는 비밀번호가 맞지 않습니다.","auth/user-not-found":"사번 또는 비밀번호가 맞지 않습니다.","auth/invalid-email":"사번 또는 비밀번호가 맞지 않습니다.","auth/too-many-requests":"시도가 너무 많습니다. 잠시 후 다시 해 주세요.","auth/network-request-failed":"인터넷 연결을 확인해 주세요.","permission-denied":"권한이 없습니다. 관리자에게 문의해 주세요."}[c]);
+const errText=err=>AUTHMSG(err?.code)||(err?.message||String(err));
+let joining=false,firstUser=false;
 $("fJoin").addEventListener("submit",async e=>{e.preventDefault();
-  const id=$("jId").value.trim().toLowerCase(),name=$("jName").value.trim(),pw=$("jPw").value,pw2=$("jPw2").value;
+  const id=$("jId").value.trim(),name=$("jName").value.trim(),pw=$("jPw").value,pw2=$("jPw2").value;
   if(!ID_RE.test(id))return m("jMsg","사번은 숫자로만 넣어 주세요 (3~12자리).","err");
   if(!name)return m("jMsg","이름을 넣어 주세요.","err");
   if(pw.length<8)return m("jMsg","비밀번호는 8자 이상이어야 합니다.","err");
   if(pw!==pw2)return m("jMsg","비밀번호 확인이 다릅니다.","err");
-  m("jMsg","가입 중…");
+  m("jMsg","가입 중…");joining=true;let made=false;
   try{
-    const ref=db.doc("accounts/"+id),ex=await ref.get();if(ex.exists)return m("jMsg","이미 가입한 사번입니다.","err");
-    const all=await db.collection("accounts").get();const first=all.docs.length===0&&!all.metadata?.fromCache;
-    const salt=newSalt();
-    await ref.set({id,name,role:first?"admin":"user",status:"active",salt,hash:await hashPw(pw,salt),created:new Date().toISOString(),lastLogin:"",mustChange:false});
-    $("fJoin").reset();setTab("login");$("lId").value=id;$("lPw").focus();
-    m("lMsg",first?"가입되었습니다. 첫 계정이라 관리자로 등록했습니다. 로그인해 주세요.":"가입되었습니다. 로그인해 주세요.","ok");m("jMsg","");
-  }catch(err){m("jMsg","가입하지 못했습니다. 이 페이지에 쓰기 권한이 있는지 확인해 주세요. ("+(err?.message||err)+")","err")}
+    await FA.auth.signUp(id,pw);made=true;
+    let first=false;try{first=!(await db.doc("meta/bootstrap").get()).exists}catch(e){}
+    const at=new Date().toISOString(),acc={id,name,role:first?"admin":"user",status:"active",created:at,lastLogin:at};
+    if(first)await db.batch().set("accounts/"+id,acc).set("meta/bootstrap",{by:id,at}).commit();
+    else await db.doc("accounts/"+id).set(acc);
+    $("fJoin").reset();m("jMsg","");joining=false;firstUser=false;
+    await signedIn(id,first?"가입되었습니다. 첫 계정이라 관리자로 등록했습니다.":"가입되었습니다.");
+  }catch(err){
+    if(made){try{await FA.auth.dropMe()}catch(e){try{await FA.auth.signOut()}catch(e2){}}}
+    joining=false;m("jMsg","가입하지 못했습니다. "+errText(err),"err")}
 });
 $("fLogin").addEventListener("submit",async e=>{e.preventDefault();
-  const id=$("lId").value.trim().toLowerCase(),pw=$("lPw").value;if(!id||!pw)return m("lMsg","사번과 비밀번호를 넣어 주세요.","err");
+  const id=$("lId").value.trim(),pw=$("lPw").value;if(!id||!pw)return m("lMsg","사번과 비밀번호를 넣어 주세요.","err");
+  if(!ID_RE.test(id))return m("lMsg","사번은 숫자로만 넣어 주세요.","err");
   m("lMsg","확인 중…");
-  try{
-    const s=await db.doc("accounts/"+id).get();const a=s.exists?s.data():null;
-    if(!a||await hashPw(pw,a.salt)!==a.hash)return m("lMsg","사번 또는 비밀번호가 맞지 않습니다.","err");
-    if(a.status!=="active")return m("lMsg","관리자가 사용을 중지한 계정입니다. 관리자에게 문의해 주세요.","err");
-    try{localStorage.setItem(SKEY,id)}catch(e){}
-    $("lPw").value="";m("lMsg","");
-    db.doc("accounts/"+id).update({lastLogin:new Date().toISOString()}).catch(()=>{});
-    enter(id,a);
-  }catch(err){m("lMsg","로그인하지 못했습니다: "+(err?.message||err),"err")}
+  try{joining=true;await FA.auth.signIn(id,pw);$("lPw").value="";joining=false;await signedIn(id)}
+  catch(err){joining=false;m("lMsg","로그인하지 못했습니다. "+errText(err),"err")}
 });
-function logout(t){me=null;try{localStorage.removeItem(SKEY)}catch(e){}hidePop();$("pwPanel").hidden=true;showOnly("auth");setTab("login");if(t)m("lMsg",t,"err")}
+// 로그인된 뒤: 내 계정을 확인하고 데이터를 받기 시작한다
+async function signedIn(id,note){
+  let a=null;try{const s=await db.doc("accounts/"+id).get();a=s.exists?s.data():null}catch(e){}
+  if(!a)return logout("계정 정보가 없습니다. 관리자에게 문의해 주세요.");
+  if(a.status!=="active")return logout("관리자가 사용을 중지한 계정입니다. 관리자에게 문의해 주세요.");
+  db.doc("accounts/"+id).update({lastLogin:new Date().toISOString()}).catch(()=>{});
+  boot("불러오는 중입니다…");
+  try{await subscribe()}catch(err){return logout("데이터를 불러오지 못했습니다. "+errText(err))}
+  m("lMsg","");enter(id,ACC[id]||{...a,id});if(note)m("msg",note,"ok")}
+function logout(t){me=null;unsubscribe();hidePop();$("pwPanel").hidden=true;FA.auth.signOut().catch(()=>{});showOnly("auth");setTab("login");if(t)m("lMsg",t,"err")}
 $("bOut").onclick=()=>logout();
 
 // ---------- 비밀번호 변경 ----------
@@ -412,10 +444,10 @@ function openPw(force){$("pwPanel").hidden=false;$("pwTitle").textContent=force?
 $("bPw").onclick=()=>openPw(false);$("pCancel").onclick=()=>{$("pwPanel").hidden=true};
 $("fPw").addEventListener("submit",async e=>{e.preventDefault();const a=ACC[me];if(!a)return;
   const cur=$("pCur").value,n1=$("pNew").value,n2=$("pNew2").value;
-  if(await hashPw(cur,a.salt)!==a.hash)return m("pMsg","현재 비밀번호가 맞지 않습니다.","err");
+  if(!cur)return m("pMsg","현재 비밀번호를 넣어 주세요.","err");
   if(n1.length<8)return m("pMsg","새 비밀번호는 8자 이상이어야 합니다.","err");if(n1!==n2)return m("pMsg","새 비밀번호 확인이 다릅니다.","err");
-  const salt=newSalt();try{await db.doc("accounts/"+me).update({salt,hash:await hashPw(n1,salt),mustChange:false});$("fPw").reset();m("pMsg","비밀번호를 바꿨습니다.","ok");$("pCancel").hidden=false;setTimeout(()=>{$("pwPanel").hidden=true},1500)}
-  catch(err){m("pMsg","바꾸지 못했습니다: "+(err?.message||err),"err")}});
+  try{await FA.auth.changePw(cur,n1);$("fPw").reset();m("pMsg","비밀번호를 바꿨습니다.","ok");$("pCancel").hidden=false;setTimeout(()=>{$("pwPanel").hidden=true},1500)}
+  catch(err){m("pMsg","바꾸지 못했습니다. "+errText(err),"err")}});
 
 function paintUser(){const a=ACC[me];if(!a)return;if(S&&$("author")){S.c.author=a.name;$("author").value=a.name}$("uName").textContent=a.name;$("uId").textContent="("+a.id+")";$("uRole").textContent=a.role==="admin"?"관리자":"사용자";$("uRole").className="role"+(a.role==="admin"?" adm":"");
   document.querySelectorAll(".admin-only").forEach(x=>x.hidden=a.role!=="admin");
@@ -564,7 +596,7 @@ function dupBlock(){const R=rows(),D=dupCodes(R);paintDup(D,R);if(!D.size)return
 
 // ---------- 관리자: 자산유형 ----------
 let tEdit={},tArm=null;
-function renderTypes(){if($("v-types").hidden)return;if($("tBody").contains(document.activeElement))return;
+function renderTypes(){if($("v-types").hidden)return;$("seedBox").hidden=!(typesLoaded&&!TYPES.length);if($("tBody").contains(document.activeElement))return;
   const q=$("tq").value.trim().toLowerCase();
   const list=TYPES.filter(t=>!q||`${t.name} ${t.acct} ${t.kw||""} ${t.acctCd||""} ${t.acctNm||""}`.toLowerCase().includes(q));
   $("tBody").innerHTML=list.length?list.map(t=>{const e=tEdit[t.id]||t;return `<tr data-id="${esc(t.id)}"${tEdit[t.id]?' class="dirty"':""}>
@@ -594,16 +626,13 @@ function renderUsers(){if($("v-users").hidden)return;if($("uBody").contains(docu
     <td><select data-a="role" aria-label="${esc(a.id)} 역할"><option value="user"${a.role!=="admin"?" selected":""}>사용자</option><option value="admin"${a.role==="admin"?" selected":""}>관리자</option></select></td>
     <td><select data-a="status" aria-label="${esc(a.id)} 상태"${self?" disabled":""}><option value="active"${a.status==="active"?" selected":""}>사용</option><option value="disabled"${a.status!=="active"?" selected":""}>사용 중지</option></select></td>
     <td class="nw">${esc(fmtD(a.created))}</td><td class="nw">${esc(fmtD(a.lastLogin))}</td>
-    <td><div class="btns"><button class="sm" data-a="reset">비밀번호 초기화</button><button class="sm" data-a="del"${self?" disabled":""}>${uArm===a.id?"정말 삭제":"삭제"}</button></div></td></tr>`}).join("")}
+    <td><div class="btns"><button class="sm" data-a="del"${self?" disabled":""}>${uArm===a.id?"정말 삭제":"삭제"}</button></div></td></tr>`}).join("")}
 let uArm=null;
 $("uBody").addEventListener("change",async e=>{const s=e.target.closest("select[data-a]");if(!s)return;const id=s.closest("tr").dataset.id,a=ACC[id];
   if(s.dataset.a==="role"&&a.role==="admin"&&s.value!=="admin"&&admins().length<=1){s.value="admin";return m("uMsg","관리자는 한 명 이상 있어야 합니다.","err")}
   try{await db.doc("accounts/"+id).update({[s.dataset.a]:s.value});m("uMsg",`${id}: ${s.dataset.a==="role"?(s.value==="admin"?"관리자로":"사용자로"):(s.value==="active"?"사용으로":"사용 중지로")} 바꿨습니다.`,"ok")}
   catch(err){m("uMsg","바꾸지 못했습니다: "+(err?.message||err),"err");renderUsers()}});
 $("uBody").addEventListener("click",async e=>{const b=e.target.closest("button[data-a]");if(!b)return;const id=b.closest("tr").dataset.id;
-  if(b.dataset.a==="reset"){const t=tempPw(),salt=newSalt();try{await db.doc("accounts/"+id).update({salt,hash:await hashPw(t,salt),mustChange:true});
-    const x=$("uMsg");x.className="msg ok";x.textContent="";x.append(`${id}의 임시 비밀번호: `);const c=document.createElement("span");c.className="temp";c.textContent=t;x.append(c," (이 화면에서만 보입니다. 본인에게 전달해 주세요.)")}
-    catch(err){m("uMsg","초기화하지 못했습니다: "+(err?.message||err),"err")}}
   if(b.dataset.a==="del"){if(ACC[id]?.role==="admin"&&admins().length<=1)return m("uMsg","마지막 관리자는 삭제할 수 없습니다.","err");
     if(uArm!==id){uArm=id;renderUsers();setTimeout(()=>{if(uArm===id){uArm=null;renderUsers()}},3000);return}
     uArm=null;try{await db.doc("accounts/"+id).delete();m("uMsg",`${id} 계정을 삭제했습니다.`,"ok")}catch(err){m("uMsg","삭제하지 못했습니다: "+(err?.message||err),"err")}}});
@@ -901,29 +930,45 @@ $("cmDl").onclick=async()=>{const sel=cmSel==="all"?CLOS:CLOS.filter(c=>c.month=
   const title=(cmSel==="all"?RTITLE+" (누적":ymTitle(cmSel)+RTITLE+" (월별")+(fl?` · ${fl}`:"")+")";
   await saveXlsx(await buildX(R,cmSel==="all"?"누적":`${cmSel.slice(2,4)}.${cmSel.slice(5,7)}`,title),nm+".xlsx")};
 
+// ---------- 기본 자산유형 넣기 (관리자, 비어 있을 때만) ----------
+let typesLoaded=false;
+$("seedTypes").onclick=async()=>{if(!isAdmin()||TYPES.length)return;const b=$("seedTypes");b.disabled=true;
+  try{const T=JSON.parse($("defTypes").textContent);let bt=db.batch(),n=0;
+    for(const [id,d] of T){bt.set("types/"+id,d);if(++n%400===0){await bt.commit();bt=db.batch()}}
+    await bt.commit();m("msg",`자산유형 ${T.length}개를 넣었습니다.`,"ok")}
+  catch(err){b.disabled=false;m("msg","넣지 못했습니다. "+errText(err),"err")}};
+
+// ---------- 데이터 구독 (로그인한 동안만) ----------
+let UNSUB=[];
+function unsubscribe(){UNSUB.forEach(f=>{try{f()}catch(e){}});UNSUB=[];accReady=false;typesLoaded=false}
+function subscribe(){unsubscribe();
+  return new Promise((ok,no)=>{let gotA=false,gotT=false;const done=()=>{if(gotA&&gotT)ok()};
+    const t=setTimeout(()=>no(new Error("연결이 늦어지고 있습니다. 페이지를 다시 열어 주세요.")),15000);
+    UNSUB.push(db.collection("types").onSnapshot(snap=>{setTypes(snap.docs.map(d=>({...d.data(),id:d.id})));typesLoaded=true;
+      if(me&&S){refreshLineTypes();renderSheet();if(!pop.hidden&&popFor>=0)showPop(popFor,$("ty"+popFor)?.value||"")}renderTypes();if(!gotT){gotT=true;clearTimeout(t);done()}},
+      err=>{clearTimeout(t);no(err)}));
+    UNSUB.push(db.collection("closings").onSnapshot(snap=>{CLOS=snap.docs.map(d=>({...d.data(),id:d.id}));renderLock();if(cEdit&&!CLOS.some(c=>c.id===cEdit.id))cEdit=null;
+      if(!(cEdit&&$("cmBody").contains(document.activeElement)))renderClose();if(me&&S)renderSheet()},()=>{}));
+    UNSUB.push(db.collection("settings").onSnapshot(snap=>{const d=snap.docs.find(x=>x.id==="close");LOCKCFG=d?{rel:d.data().rel==="same"?"same":"next",day:+d.data().day||15}:{rel:"next",day:15};if(me&&S)paintLock();renderLock();renderClose()},()=>{}));
+    UNSUB.push(db.collection("acctmap").onSnapshot(snap=>{ACCTMAP=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]))},()=>{}));
+    UNSUB.push(db.collection("monthlocks").onSnapshot(snap=>{LOCKS=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]));if(me&&S)paintLock();renderLock();renderClose()},()=>{}));
+    UNSUB.push(db.collection("accounts").onSnapshot(snap=>{ACC=Object.fromEntries(snap.docs.map(d=>[d.id,{...d.data(),id:d.id}]));accReady=true;
+      if(me){const a=ACC[me];if(!a)return logout("계정이 삭제되었습니다.");if(a.status!=="active")return logout("관리자가 사용을 중지한 계정입니다.");paintUser();renderUsers()}
+      if(!gotA){gotA=true;done()}},
+      err=>{if(me)return logout(err?.code==="permission-denied"?"관리자가 사용을 중지했거나 계정이 삭제되었습니다. 관리자에게 문의해 주세요.":"계정을 불러오지 못했습니다. "+errText(err));clearTimeout(t);no(err)}));
+  })}
+
 // ---------- 시작 ----------
+let FA=null;
 async function start(){
-  if(!window.claude?.use){boot("이 페이지는 Claude에서 열어야 로그인할 수 있습니다.");return}
-  const timer=setTimeout(()=>boot("연결이 늦어지고 있습니다. 잠시 기다리거나 페이지를 다시 열어 주세요."),10000);
-  try{db=await window.claude.use("db")}catch(e){db=null}
-  window.claude.use("downloads").then(n=>{dlNs=n}).catch(()=>{});
-  if(!db){clearTimeout(timer);boot("로그인 데이터를 불러올 수 없습니다. Claude에 로그인한 상태로 이 페이지를 열어 주세요.");return}
-  let typesReady=false,shown=false;
-  const go=()=>{if(shown||!accReady||!typesReady)return;shown=true;clearTimeout(timer);
-    let sid=null;try{sid=localStorage.getItem(SKEY)}catch(e){}
-    if(sid&&ACC[sid]&&ACC[sid].status==="active")enter(sid,ACC[sid]);else{showOnly("auth");setTab(Object.keys(ACC).length?"login":"join")}};
-  db.collection("types").onSnapshot(snap=>{setTypes(snap.docs.map(d=>({...d.data(),id:d.id})));typesReady=true;
-    if(me&&S){refreshLineTypes();renderSheet();if(!pop.hidden&&popFor>=0)showPop(popFor,$("ty"+popFor)?.value||"")}renderTypes();go()},
-    err=>{clearTimeout(timer);boot("자산유형을 불러오지 못했습니다: "+(err?.message||err))});
-  db.collection("closings").onSnapshot(snap=>{CLOS=snap.docs.map(d=>({...d.data(),id:d.id}));renderLock();if(cEdit&&!CLOS.some(c=>c.id===cEdit.id))cEdit=null;
-    if(!(cEdit&&$("cmBody").contains(document.activeElement)))renderClose();if(me&&S)renderSheet()},()=>{});
-  db.collection("settings").onSnapshot(snap=>{const d=snap.docs.find(x=>x.id==="close");LOCKCFG=d?{rel:d.data().rel==="same"?"same":"next",day:+d.data().day||15}:{rel:"next",day:15};if(me&&S)paintLock();renderLock();renderClose()},()=>{});
-  db.collection("acctmap").onSnapshot(snap=>{ACCTMAP=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]))},()=>{});
-  db.collection("monthlocks").onSnapshot(snap=>{LOCKS=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]));if(me&&S)paintLock();renderLock();renderClose()},()=>{});
-  db.collection("accounts").onSnapshot(snap=>{ACC=Object.fromEntries(snap.docs.map(d=>[d.id,{...d.data(),id:d.id}]));accReady=true;
-    if(me){const a=ACC[me];if(!a)return logout("계정이 삭제되었습니다.");if(a.status!=="active")return logout("관리자가 사용을 중지한 계정입니다.");paintUser();renderUsers()}
-    else if(!$("auth").hidden)setTab($("fJoin").hidden?"login":"join");go()},
-    err=>{clearTimeout(timer);boot("계정을 불러오지 못했습니다: "+(err?.message||err))});
+  const timer=setTimeout(()=>boot("연결이 늦어지고 있습니다. 인터넷 연결을 확인하고 페이지를 다시 열어 주세요."),15000);
+  try{FA=await window.FAP}catch(e){clearTimeout(timer);boot("로그인 도구를 불러오지 못했습니다. 페이지를 다시 열어 주세요.");return}
+  db=FA.db;
+  try{firstUser=!(await db.doc("meta/bootstrap").get()).exists}catch(e){firstUser=false}
+  let first=true;
+  FA.auth.onChange(async u=>{if(joining)return;
+    if(first){first=false;clearTimeout(timer);const id=FA.auth.idOf(u);if(u&&id){await signedIn(id);return}showOnly("auth");setTab(firstUser?"join":"login");return}
+    if(!u&&me)logout("로그인이 끝났습니다. 다시 로그인해 주세요.")});
 }
 start();
 }
